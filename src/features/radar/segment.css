@@ -1,0 +1,141 @@
+/*
+ * Options | Futures market switch - a big, always-visible segment control like a brokerage app's market tabs.
+ * Scoped under .segment-host so it layers over the older .segment-* rules in styles.css.
+ */
+
+.segment-host .segment-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .85rem;
+  max-width: 1720px;
+  padding: 1.1rem 2rem .9rem;
+  background: rgba(243, 246, 251, .92);
+  backdrop-filter: saturate(1.4) blur(10px);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+}
+.segment-host.segment-futures .segment-bar { padding-bottom: 0; }
+
+.segment-host .segment-toggle {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  width: min(560px, 100%);
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(15, 35, 65, .05), 0 8px 24px -14px rgba(15, 35, 65, .3);
+}
+
+/* The highlight slides between the two tabs. */
+.segment-host .segment-thumb {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc(50% - 5px);
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  border-radius: 12px;
+  box-shadow: 0 8px 18px -6px rgba(37, 99, 235, .55);
+  transition: transform .28s cubic-bezier(.2, .8, .2, 1), background .28s ease, box-shadow .28s ease;
+}
+.segment-host .segment-toggle.on-futures .segment-thumb {
+  transform: translateX(100%);
+  background: linear-gradient(135deg, #0f9f76 0%, #047857 100%);
+  box-shadow: 0 8px 18px -6px rgba(4, 120, 87, .5);
+}
+
+.segment-host .segment-toggle a {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  min-width: 0;
+  padding: .65rem .95rem;
+  color: var(--text);
+  font-size: inherit;
+  text-decoration: none;
+  background: transparent;
+  border-radius: 12px;
+  box-shadow: none;
+  transition: color .2s ease;
+}
+.segment-host .segment-toggle a:hover:not(.active) { background: var(--surface-alt); }
+.segment-host .segment-toggle a.active { color: #fff; background: transparent; box-shadow: none; }
+.segment-host .segment-toggle a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.segment-host .seg-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+  border-radius: 10px;
+  transition: background .2s ease, color .2s ease;
+}
+.segment-host .segment-toggle a:nth-of-type(2) .seg-icon { color: #047857; background: #e3f7f0; }
+.segment-host .segment-toggle a.active .seg-icon { color: #fff; background: rgba(255, 255, 255, .18); }
+
+.segment-host .seg-text { display: grid; gap: .1rem; min-width: 0; text-align: left; }
+.segment-host .seg-text strong { display: inline-flex; align-items: center; gap: .4rem; font-size: .95rem; font-weight: 800; letter-spacing: -.01em; }
+.segment-host .seg-text small { overflow: hidden; color: var(--text-faint); font-size: .68rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.segment-host .segment-toggle a.active .seg-text small { color: rgba(255, 255, 255, .78); }
+
+.segment-host .segment-toggle .seg-badge { padding: .08rem .42rem; color: #a65c00; background: var(--warning-soft); border-radius: 999px; font-size: .56rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.segment-host .segment-toggle a.active .seg-badge { color: #fff; background: rgba(255, 255, 255, .22); }
+
+/* Futures pages: pill tabs under the switch. */
+.segment-host .segment-subnav {
+  display: flex;
+  flex: none;
+  gap: .35rem;
+  width: 100%;
+  padding-bottom: .75rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
+}
+.segment-host .segment-subnav::-webkit-scrollbar { display: none; }
+.segment-host .segment-subnav a {
+  margin: 0;
+  padding: .45rem .9rem;
+  color: var(--text-muted);
+  font-size: .78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition: all .15s ease;
+}
+.segment-host .segment-subnav a:hover:not(.active) { color: var(--text); background: var(--surface); border-color: var(--border); }
+.segment-host .segment-subnav a.active { color: #047857; background: #e3f7f0; border-color: #b6e9d6; }
+
+.segment-host .radar-list-page { padding-top: 1.1rem; }
+
+@media (max-width: 760px) {
+  .segment-host .segment-bar { padding: .8rem 1rem .7rem; }
+  .segment-host .segment-toggle { width: 100%; }
+  .segment-host .segment-toggle a { gap: .5rem; padding: .55rem .6rem; }
+  .segment-host .seg-icon { width: 30px; height: 30px; }
+  .segment-host .seg-text small { display: none; }
+}
+
+/* Dark theme */
+html[data-theme="dark"] .segment-host .segment-bar { background: rgba(15, 17, 21, .92); }
+html[data-theme="dark"] .segment-host .segment-thumb { background: linear-gradient(135deg, #2962ff 0%, #1d4ed8 100%); box-shadow: 0 4px 12px -4px rgba(41, 98, 255, .4); }
+html[data-theme="dark"] .segment-host .segment-toggle.on-futures .segment-thumb { background: linear-gradient(135deg, #10b981 0%, #059669 100%); box-shadow: 0 8px 18px -6px rgba(16, 185, 129, .45); }
+html[data-theme="dark"] .segment-host .segment-toggle { box-shadow: 0 10px 28px -16px rgba(0, 0, 0, .8); }
+html[data-theme="dark"] .segment-host .segment-toggle a:nth-of-type(2) .seg-icon { color: #34d399; background: rgba(16, 185, 129, .14); }
+html[data-theme="dark"] .segment-host .segment-toggle a.active .seg-icon { color: #fff; background: rgba(255, 255, 255, .18); }
+html[data-theme="dark"] .segment-host .segment-subnav a.active { color: #34d399; background: rgba(16, 185, 129, .14); border-color: rgba(16, 185, 129, .35); }
+html[data-theme="dark"] .segment-host .segment-toggle .seg-badge { color: var(--warning); }
