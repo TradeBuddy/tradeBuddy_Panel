@@ -4402,6 +4402,10 @@ input, select { color-scheme: light; }
 .route-chrome-bare .app-shell {
   display: block;
   min-height: 100dvh;
+  /* The desktop shell locks itself to the viewport (overflow: hidden) so .app-content-scroll can scroll; bare
+     pages scroll the window instead, so release that lock or everything below the fold is cut off. */
+  height: auto;
+  overflow: visible;
 }
 
 .route-chrome-bare .sidebar,
@@ -4417,6 +4421,8 @@ input, select { color-scheme: light; }
   display: block;
   width: 100%;
   min-height: 100dvh;
+  height: auto;
+  overflow: visible;
 }
 
 .route-chrome-bare .app-content-scroll {
@@ -9326,3 +9332,15 @@ button {
 }
 
 
+
+/* Terms of Use / Privacy Policy body text. Colours inherit from the themed page. */
+.legal-prose { font-size: 14px; line-height: 1.7; }
+.legal-prose section { padding-top: 1.25rem; }
+.legal-prose h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 800; letter-spacing: -0.01em; }
+.legal-prose p { margin: 0 0 0.65rem; }
+.legal-prose ul { margin: 0 0 0.65rem; padding-left: 1.2rem; }
+.legal-prose li { margin: 0.25rem 0; padding-left: 0.15rem; }
+.legal-prose li::marker { color: #64748b; }
+.legal-prose a { color: #2962ff; font-weight: 600; text-underline-offset: 2px; }
+.legal-prose-dark a { color: #7aa2ff; }
+.legal-prose strong { font-weight: 700; }

@@ -2,7 +2,7 @@ import { CheckCircle2, Circle, ArrowRight, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppSelector } from "../app/hooks";
-import { useGetConnectionStatusQuery } from "../api/connectionApi";
+import { useLiveData } from "../features/market/useLiveData";
 import { useGetPreferencesQuery } from "../api/opportunityApi";
 import { useGetMySubscriptionQuery } from "../api/subscriptionApi";
 import { useAppTheme } from "../features/theme/ThemeProvider";
@@ -18,7 +18,8 @@ export function SetupChecklistBanner() {
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const riskAccepted = useAppSelector((s) => s.auth.riskAcknowledged);
 
-  const { data: conn, error: connErr } = useGetConnectionStatusQuery(undefined, { skip: !isAuthenticated });
+  // Live data comes from the central (admin) Upstox account, so there is no "connect Upstox" step for users.
+  const liveData = useLiveData({ skip: !isAuthenticated });
   const { data: prefs } = useGetPreferencesQuery(undefined, { skip: !isAuthenticated });
   const { data: sub } = useGetMySubscriptionQuery(undefined, { skip: !isAuthenticated });
 
@@ -32,17 +33,15 @@ export function SetupChecklistBanner() {
 
   if (!isAuthenticated) return null;
 
-  const tokenExpired = Boolean(conn?.tokenExpiresAt && new Date(conn.tokenExpiresAt) <= new Date());
-  const upstoxConnected = Boolean(conn && conn.status === "CONNECTED" && !tokenExpired && !connErr);
+  const upstoxConnected = !liveData.off;
   const prefsReady = Boolean(prefs && (prefs.preferredStrategies?.length || prefs.riskLevel));
   const planReady = Boolean(sub?.access?.active);
 
   const steps = [
     { key: "risk", num: 1, title: "Accept risk disclosure", done: riskAccepted, to: "/guide", cta: "Review guide" },
-    { key: "upstox", num: 2, title: "Connect Upstox", done: upstoxConnected, to: "/connection", cta: tokenExpired ? "Reconnect" : "Connect" },
-    { key: "prefs", num: 3, title: "Choose your trading preferences", done: prefsReady, to: "/preferences", cta: "Set preferences" },
-    { key: "plan", num: 4, title: "Select a plan", done: planReady, to: "/subscription", cta: "Pick plan" },
-    { key: "radar", num: 5, title: "Open Radar", done: riskAccepted && upstoxConnected && prefsReady && planReady, to: "/radar", cta: "Open Radar" },
+    { key: "prefs", num: 2, title: "Choose your trading preferences", done: prefsReady, to: "/preferences", cta: "Set preferences" },
+    { key: "plan", num: 3, title: "Select a plan", done: planReady, to: "/subscription", cta: "Pick plan" },
+    { key: "radar", num: 4, title: "Open Radar", done: riskAccepted && upstoxConnected && prefsReady && planReady, to: "/radar", cta: "Open Radar" },
   ];
 
   const completedCount = steps.filter((s) => s.done).length;

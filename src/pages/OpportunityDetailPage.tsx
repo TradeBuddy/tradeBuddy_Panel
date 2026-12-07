@@ -86,7 +86,20 @@ function StockSetupCard({ symbol, setup }: { symbol: string; setup: NonNullable<
         <span>Risk per share <strong className="block text-ink">{inr(setup.riskPerShare)}</strong></span>
         <span>Capital <strong className="block text-ink">{inr(setup.capitalRequired)}</strong></span>
         <span>Max loss to stop <strong className="block text-ink">{inr(setup.maxLoss)}</strong></span>
+        {setup.estimatedCharges != null && <span>Delivery charges (est.) <strong className="block text-ink">{inr(setup.estimatedCharges)}</strong></span>}
       </div>
+      {long && setup.checks && setup.checks.length > 0 && (
+        <ul className="mt-2 grid list-none gap-1 p-0 sm:grid-cols-3" aria-label="Swing checks">
+          {setup.checks.map((check) => (
+            <li key={check.rule} className="rounded-md border border-border bg-surface-alt px-2.5 py-1.5 text-2xs">
+              <span className={`font-semibold ${check.ok === null ? "text-ink-faint" : check.ok ? "text-profit" : "text-warn"}`}>
+                {check.ok === null ? "–" : check.ok ? "✓" : "!"} {check.rule}
+              </span>
+              <span className="block text-ink-muted">{check.detail}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {setup.entryTrigger && <p className="text-2xs text-ink-muted mt-2">Entry condition: {setup.entryTrigger}</p>}
       {setup.invalidation && <p className="text-2xs text-ink-muted">Invalidates if: {setup.invalidation}</p>}
       {setup.keyRisks.length > 0 && <p className="text-2xs text-ink-faint">Risks: {setup.keyRisks.join("; ")}</p>}

@@ -10,8 +10,9 @@ export const onboardingApi = baseApi.injectEndpoints({
     getOnboardingStrategies: builder.query<StrategyConfigDto[], void>({
       query: () => "/onboarding/strategies",
     }),
-    startOnboarding: builder.mutation<OnboardingStateDto, void>({
-      query: () => ({ url: "/onboarding/start", method: "POST" }),
+    /** Starting setup records the Terms of Use / Privacy Policy version the user accepted. */
+    startOnboarding: builder.mutation<OnboardingStateDto, { termsVersion: string }>({
+      query: (body) => ({ url: "/onboarding/start", method: "POST", body }),
       invalidatesTags: ["Onboarding"],
     }),
     skipOnboarding: builder.mutation<OnboardingStateDto, void>({

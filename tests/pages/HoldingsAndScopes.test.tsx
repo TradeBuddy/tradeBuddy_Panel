@@ -135,10 +135,77 @@ describe("HoldingsPage", () => {
     state.trades = [trade({ pnl: { value: 1661, kind: "ESTIMATED", asOf: null, note: "Estimated at bid/ask at the last close - market closed, re-valued at the open.", atClose: true, pnlNetExecutable: 1601 } })];
     renderWithStore(<HoldingsPage />);
     const card = screen.getByRole("region", { name: "NIFTY Bull Call Spread" });
-    expect(within(card).getByText(/Estimated P&L · at last close/)).toBeInTheDocument();
-    expect(within(card).getAllByText("+₹1,661").length).toBeGreaterThan(0);
+    // Leads with what closing would give (after charges), not the mid figure.
+    expect(within(card).getByText(/If you close now · at last close/)).toBeInTheDocument();
+    expect(within(card).getAllByText("+₹1,601").length).toBeGreaterThan(0);
     expect(within(card).queryByText("Not available")).not.toBeInTheDocument();
     expect(within(screen.getByLabelText("Holdings summary")).getByText("P&L at last close (estimated)")).toBeInTheDocument();
+  });
+
+  it("one P&L leads, and the market move, spread and charges under it add up to it - no competing figures", () => {
+    // A fresh spread: market move at mid -₹215, then the exit spread and charges -> -₹469 closing now.
+    state.trades = [trade({
+      pnl: { value: -215, kind: "ESTIMATED", asOf: new Date().toISOString(), note: "", pnlMid: -215, pnlNetExecutable: -469, costs: { entrySpread: null, exitSpread: 127, charges: 127, total: 254 } },
+      current: { reasons: ["Estimated P&L -₹342 (-₹342 closing now at bid/ask, before charges) - conditions unchanged"] } as never,
+    })];
+    renderWithStore(<HoldingsPage />);
+    const card = screen.getByRole("region", { name: "NIFTY Bull Call Spread" });
+    expect(within(card).getByText("If you close now")).toBeInTheDocument();
+    const sum = within(card).getByLabelText("How the P&L adds up");
+    expect(within(sum).getByText("Market move")).toBeInTheDocument();
+    expect(within(sum).getByText("-₹215")).toBeInTheDocument();
+    expect(within(sum).getByText("Exit spread")).toBeInTheDocument();
+    expect(within(sum).getByText("Charges")).toBeInTheDocument();
+    expect(within(sum).getByText("-₹469")).toBeInTheDocument();
+    expect(within(sum).getByText(/cost of getting in and out/)).toBeInTheDocument();
+    // Judged against its own plan (stop -₹2,400), not against ₹0.
+    expect(within(card).getByText("20% of the way to the stop-loss - an early, small move; the plan holds until the stop or target.")).toBeInTheDocument();
+    // The monitor's own (older, different-basis) P&L is dropped from the status line.
+    expect(within(card).queryByText(/₹342/)).not.toBeInTheDocument();
+    expect(within(card).getByText("Conditions unchanged since entry - holding to plan.")).toBeInTheDocument();
+    // The summary tile uses the same close-now figure.
+    expect(within(screen.getByLabelText("Holdings summary")).getByText("-₹469")).toBeInTheDocument();
+  });
+
+  it("a new position that has only paid its spread shows it grey as the entry cost - not as a red loss", () => {
+    // Spread at lock (2 + 2) x 75 = ₹300, plus ₹127 charges = ₹427 to get in and out; closing now gives -₹380.
+    state.trades = [trade({
+      snapshot: { legs: LEGS, entry: { entryPerUnit: 67 } } as never,
+      pnl: { value: -150, kind: "ESTIMATED", asOf: new Date().toISOString(), note: "", pnlMid: -150, pnlNetExecutable: -380, costs: { entrySpread: null, exitSpread: 103, charges: 127, total: 230 } },
+    })];
+    renderWithStore(<HoldingsPage />);
+    const card = screen.getByRole("region", { name: "NIFTY Bull Call Spread" });
+    expect(within(card).getByText("entry cost (~₹427) · not a loss")).toBeInTheDocument();
+    expect(within(card).getByText("Just the entry cost so far - the market hasn't moved against you. It turns red only if it does.")).toBeInTheDocument();
+    expect(within(card).queryByText(/of the way to the stop-loss/)).not.toBeInTheDocument();
+    const headline = within(card).getAllByText("-₹380")[0];
+    expect(headline.className).not.toMatch(/rose/);
+    expect(within(screen.getByLabelText("Holdings summary")).getByText("entry cost (spread & charges) - the market hasn't moved against you")).toBeInTheDocument();
+  });
+
+  it("once the market has moved against it beyond the entry cost, it is a loss again", () => {
+    state.trades = [trade({
+      snapshot: { legs: LEGS, entry: { entryPerUnit: 67 } } as never,
+      pnl: { value: -900, kind: "ESTIMATED", asOf: new Date().toISOString(), note: "", pnlMid: -900, pnlNetExecutable: -1130, costs: { entrySpread: null, exitSpread: 103, charges: 127, total: 230 } },
+    })];
+    renderWithStore(<HoldingsPage />);
+    const card = screen.getByRole("region", { name: "NIFTY Bull Call Spread" });
+    expect(within(card).queryByText(/not a loss/)).not.toBeInTheDocument();
+    expect(within(card).getAllByText("-₹1,130")[0].className).toMatch(/rose/);
+  });
+
+  it("carries the promise it was bought on - expected profit and holding period - and how far into it you are", () => {
+    const enteredAt = new Date(Date.now() - 12 * 60_000).toISOString();
+    const timeStopAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    state.trades = [trade({
+      enteredAt,
+      snapshot: { expectedEdge: { netEdge: 916, edgePerRisk: 0.09 }, entry: { entryPerUnit: 67 } } as never,
+      exitPlan: { kind: "DEBIT", entryPerUnit: 67, targetPnl: 4000, stopPnl: -2400, timeStopAt, holding: { model: "SWING", label: "Next 7 days" } } as never,
+    })];
+    renderWithStore(<HoldingsPage />);
+    const plan = within(screen.getByRole("region", { name: "NIFTY Bull Call Spread" })).getByLabelText("The plan you bought");
+    expect(plan.textContent).toContain("Bought for an expected +₹916 after costs over next 7 days - an average, not every trade.");
+    expect(plan.textContent).toMatch(/Held 12 min of a plan that runs to .+ \(0%\)\. Judge it at its target, its stop-loss or the plan's end - not in the first minutes\./);
   });
 
   it("explains how to add one when there are none", () => {

@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Lock, Moon, Sun } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { PRIVACY_PATH, TERMS_PATH } from "../../features/legal/legal";
 import { OnboardingStepper } from "./OnboardingStepper";
 import { onboardingStepIndex, onboardingSteps } from "./steps";
 import { useGetOnboardingStateQuery } from "../../api/onboardingApi";
@@ -22,7 +23,7 @@ export function OnboardingShell({ children, wide = false }: { children: ReactNod
     <main
       data-dashboard-themed="true"
       data-onboarding-shell="true"
-      className={`min-h-full flex flex-col justify-between transition-colors duration-200 ${
+      className={`flex min-h-[100dvh] flex-col justify-between transition-colors duration-200 ${
         dark ? "bg-[#0f1115] text-slate-100" : "bg-[#eaeff7] text-slate-900"
       }`}
     >
@@ -41,8 +42,24 @@ export function OnboardingShell({ children, wide = false }: { children: ReactNod
         <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 font-medium">
             <Lock size={12} className={dark ? "text-blue-400" : "text-blue-700"} aria-hidden />
-            Your account details and broker credentials are encrypted and never shared.
+            Your data is protected and never sold.
           </span>
+          <nav aria-label="Legal" className="ml-auto flex items-center gap-3 font-semibold">
+            {[
+              { to: TERMS_PATH, label: "Terms of Use" },
+              { to: PRIVACY_PATH, label: "Privacy Policy" },
+            ].map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                target="_blank"
+                rel="noreferrer"
+                className={`no-underline ${dark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-950"}`}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
           <button
             type="button"
             onClick={toggleTheme}

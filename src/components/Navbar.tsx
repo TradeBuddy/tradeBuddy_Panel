@@ -14,7 +14,6 @@ import {
   HelpCircle,
   LayoutDashboard,
   LayoutGrid,
-  Link2,
   ListTree,
   LogOut,
   Moon,
@@ -28,9 +27,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useGetConnectionStatusQuery } from "../api/connectionApi";
 import { useGetMySubscriptionQuery } from "../api/subscriptionApi";
-import type { ApiErrorShape } from "../api/baseApi";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { loggedOut } from "../features/auth/authSlice";
 import { useAppTheme } from "../features/theme/ThemeProvider";
@@ -61,7 +58,6 @@ const REVIEW_ITEMS = [
 ];
 
 const SETTINGS_ITEMS = [
-  { to: "/connection", label: "Connection", icon: Link2, end: false },
   { to: "/preferences", label: "Preferences", icon: SlidersHorizontal, end: false },
   { to: "/subscription", label: "Subscription", icon: Crown, end: false },
   { to: "/guide", label: "Guide", icon: HelpCircle, end: false },
@@ -198,17 +194,6 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
 
   const { data: unreadAlerts } = useGetTradeAlertsQuery(UNREAD_ALERTS_ARGS, { skip: !isAuthenticated || isAdmin });
   const newSignals = useUnseenSignals();
-  const { data: connectionStatus, error: connectionError, isLoading: isConnLoading } = useGetConnectionStatusQuery(undefined, {
-    skip: !isAuthenticated || isAdmin,
-  });
-  const tokenExpired = Boolean(
-    connectionStatus?.tokenExpiresAt && new Date(connectionStatus.tokenExpiresAt) <= new Date(),
-  );
-  const connErrorStatus = (connectionError as ApiErrorShape | undefined)?.status;
-  const brokerHealthy = Boolean(
-    connectionStatus && connectionStatus.status === "CONNECTED" && !tokenExpired && !connectionError,
-  );
-  const brokerDown = !isConnLoading && (!brokerHealthy || connErrorStatus === 404);
   const { data: subData, isLoading: isSubLoading } = useGetMySubscriptionQuery(undefined, {
     skip: !isAuthenticated || isAdmin,
   });
@@ -393,47 +378,22 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
               <span className="sidebar-section">Settings</span>
               <div className="sidebar-group-rail">
                 {SETTINGS_ITEMS.map(({ to, label, icon: Icon, end }) => {
-                  if (to === "/connection" || to === "/subscription") {
-                    const statusTone: SidebarStatusTone =
-                      to === "/connection"
-                        ? brokerHealthy
-                          ? "good"
-                          : brokerDown
-                            ? "bad"
-                            : "neutral"
-                        : subTone;
-                    const connStatusText = brokerHealthy
-                      ? "Active"
-                      : brokerDown
-                        ? tokenExpired
-                          ? "Expired"
-                          : "Offline"
-                        : "Check";
-                    const neutralSt = statusLinkStyles(statusTone, dark, false);
+                  if (to === "/subscription") {
+                    const neutralSt = statusLinkStyles(subTone, dark, false);
 
                     return (
                       <NavLink
                         key={to}
                         to={to}
                         end={end}
-                        aria-label={to === "/connection" ? `${label} (${connStatusText})` : label}
+                        aria-label={label}
                         className={({ isActive }) =>
-                          `!h-[38px] !gap-2 !rounded-xl !border !px-2.5 before:!hidden transition-all ${statusLinkStyles(statusTone, dark, isActive).link}`
+                          `!h-[38px] !gap-2 !rounded-xl !border !px-2.5 before:!hidden transition-all ${statusLinkStyles(subTone, dark, isActive).link}`
                         }
                       >
                         <Icon className={neutralSt.icon} />
                         <span className="sidebar-label whitespace-nowrap">{label}</span>
-                        {to === "/connection" && (
-                          <span
-                            className={`sidebar-label ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[10.5px] font-extrabold ${neutralSt.badge}`}
-                          >
-                            <i className={`h-1.5 w-1.5 rounded-full ${neutralSt.dot}`} aria-hidden />
-                            {connStatusText}
-                          </span>
-                        )}
-                        <span className="sidebar-tooltip">
-                          {to === "/connection" ? `${label} · ${connStatusText}` : label}
-                        </span>
+                        <span className="sidebar-tooltip">{label}</span>
                       </NavLink>
                     );
                   }

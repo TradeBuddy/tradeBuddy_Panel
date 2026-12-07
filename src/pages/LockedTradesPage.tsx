@@ -76,8 +76,11 @@ import {
   openEndedProfit,
   recommendationMeta,
   percentChange,
+  onlyEntryCost,
+  plainStatus,
   price,
   ratio,
+  rulesPnl,
   signedMoney,
   timeAgo,
   timeToExpiry,
@@ -311,11 +314,6 @@ export function StatusChip({
   );
 }
 
-/** The P&L the exit rules use (bid/ask after charges) - from older servers, the headline figure. */
-export const rulesPnl = (trade: LockedTradeDto) =>
-  trade.pnl.pnlNetExecutable !== undefined
-    ? trade.pnl.pnlNetExecutable
-    : trade.pnl.value;
 
 /** The P&L figure - always says which kind it is, and shows nothing when it can't be trusted. */
 export function PnlFigure({
@@ -351,6 +349,8 @@ export function PnlFigure({
     kind === "SIMULATED" &&
     trade.pnl.costs?.total != null &&
     Math.abs(value) < trade.pnl.costs.total;
+  // A new position that has only paid its spread: grey "entry cost", not a red loss.
+  const entryOnly = !flat && onlyEntryCost(trade, value);
   return (
     <div className="text-right" title={note}>
       <span className="inline-flex items-center gap-1 text-[0.58rem] font-extrabold uppercase tracking-wider text-slate-400">
@@ -362,7 +362,7 @@ export function PnlFigure({
       </span>
       <strong
         className={`block ${big} font-extrabold tracking-tight tabular-nums ${
-          flat
+          flat || entryOnly
             ? dark
               ? "text-slate-300"
               : "text-slate-600"
@@ -376,6 +376,11 @@ export function PnlFigure({
       {flat && (
         <span className="block text-2xs text-slate-400">
           ≈ flat - smaller move than trade cost
+        </span>
+      )}
+      {entryOnly && (
+        <span className="block text-2xs text-slate-400">
+          entry cost (spread) - not a loss; the market hasn&apos;t moved against you
         </span>
       )}
       <AfterCosts trade={trade} />
@@ -425,7 +430,7 @@ function AfterCosts({ trade }: { trade: LockedTradeDto }) {
       }
     >
       After spread &amp; charges:{" "}
-      <strong className={net >= 0 ? "text-emerald-500" : "text-rose-500"}>
+      <strong className={onlyEntryCost(trade, net) ? (dark ? "text-slate-300" : "text-slate-600") : net >= 0 ? "text-emerald-500" : "text-rose-500"}>
         {signedMoney(net)}
       </strong>{" "}
       <InfoTip entry={guide("money", "AFTER_COSTS")} />
@@ -1007,7 +1012,7 @@ export function LockedTradeCard({
         >
           <Info size={12} className="shrink-0" aria-hidden />
           <span className="truncate">
-            {current?.reasons[0] ?? "Waiting for the first check."}
+            {current?.reasons[0] ? plainStatus(current.reasons[0]) : "Waiting for the first check."}
           </span>
         </span>
         <span

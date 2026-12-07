@@ -63,7 +63,6 @@ const ROUTE_TITLES: Array<{ match: (p: string) => boolean; title: string; sectio
   { match: (p) => p === "/option-chain", title: "Option Chain", section: "Discover" },
   { match: (p) => p === "/calendar", title: "Calendar", section: "Discover" },
   { match: (p) => p.startsWith("/instrument/"), title: "Instrument Detail", section: "Discover" },
-  { match: (p) => p === "/connection", title: "Connection", section: "Settings" },
   { match: (p) => p === "/subscription" || p === "/choose-plan", title: "Subscription", section: "Settings" },
   { match: (p) => p === "/portfolio", title: "Holdings", section: "My trading" },
   { match: (p) => p === "/guide", title: "Guide", section: "Settings" },
@@ -84,7 +83,6 @@ const QUICK_ROUTES = [
   { label: "Market Watch", to: "/market" },
   { label: "Option Chain", to: "/option-chain" },
   { label: "Calendar", to: "/calendar" },
-  { label: "Connection", to: "/connection" },
   { label: "Futures", to: "/futures/radar" },
 ];
 
@@ -293,7 +291,7 @@ export function TopHeaderBar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => vo
 
           {!isAdmin && (
             <Link
-              to="/connection"
+              to="/market"
               title={wsConnected ? "Live market socket connected" : "Socket reconnecting"}
               className={`hidden items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold no-underline sm:inline-flex ${
                 wsConnected

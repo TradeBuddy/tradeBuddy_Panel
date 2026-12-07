@@ -140,6 +140,9 @@ function SetupChangedDialog({ symbol, strategy, conflict, busy, onConfirm, onClo
   );
 }
 
+/** The server's refusal without its internal code: "...no longer valid (EXPECTED_EDGE_BELOW_COSTS): x" -> "...no longer valid: x". */
+export const plainError = (text: string) => text.replace(/\s*\([A-Z][A-Z0-9_]{3,}\)/g, "");
+
 /**
  * Lock / Unlock for one exact recommendation. Locking asks the server to
  * re-evaluate and freeze the CURRENT setup; the button only shows "Locked"
@@ -271,27 +274,37 @@ export function LockTradeButton({
         {watch ? <Star size={15} fill="currentColor" /> : <Lock size={15} />}
       </Link>
     ) : (
-      <>
+      <span className="relative inline-flex">
         <button
           type="button"
           className="row-action"
           aria-label={watch ? `Watch ${symbol} ${strategy}` : `Lock ${symbol} ${strategy}`}
-          title={message?.tone === "error" ? message.text : watch ? "Add to watchlist - lock this setup and monitor it" : "Lock this setup and monitor it"}
+          title={message?.tone === "error" ? plainError(message.text) : watch ? "Add to watchlist - lock this setup and monitor it" : "Lock this setup and monitor it"}
           disabled={disabled || busy}
           onClick={startLock}
         >
           {watch ? <Star size={15} /> : <LockOpen size={15} />}
         </button>
-        {message?.tone === "error" && <span role="status" className="text-2xs text-loss">{message.text}</span>}
-        {entryMoved && (
-          <button type="button" className="btn-secondary text-2xs" disabled={busy} onClick={() => void lock(entryMoved.retry)}>
-            Lock at the current price
-          </button>
+        {/* A compact button sits in a row of icons: the refusal floats under it instead of widening the row. */}
+        {(message?.tone === "error" || entryMoved) && (
+          <span className="absolute right-0 top-full z-30 mt-1.5 flex w-72 max-w-[80vw] flex-col gap-1.5 rounded-lg border border-rose-200 bg-white p-2.5 text-left text-2xs leading-snug text-slate-700 shadow-lg dark:border-rose-500/30 dark:bg-[#171b24] dark:text-slate-200">
+            {message?.tone === "error" && <span role="status" className="text-loss">{plainError(message.text)}</span>}
+            <span className="flex flex-wrap items-center gap-1.5">
+              {entryMoved && (
+                <button type="button" className="btn-secondary text-2xs" disabled={busy} onClick={() => void lock(entryMoved.retry)}>
+                  Lock at the current price
+                </button>
+              )}
+              <button type="button" className="btn-secondary text-2xs" onClick={() => { setMessage(null); setConflict(null); }}>
+                OK
+              </button>
+            </span>
+          </span>
         )}
         {legWarning}
         {setupChanged}
         {weakWarning}
-      </>
+      </span>
     );
   }
 
@@ -329,7 +342,7 @@ export function LockTradeButton({
       )}
       {message && (
         <span className={`text-2xs ${message.tone === "error" ? "text-loss" : "text-ink-muted"}`} role="status">
-          {message.text}
+          {message.tone === "error" ? plainError(message.text) : message.text}
         </span>
       )}
       <p className="w-full text-2xs text-ink-faint">Locking saves an idea to monitor - no order is placed. Its P&amp;L starts near ₹0 at mid prices; what closing at bid/ask after charges would give is shown alongside.</p>

@@ -36,6 +36,7 @@ import {
   legText,
   lockTitle,
   money,
+  onlyEntryCost,
   percent,
   price,
   ratio,
@@ -1531,7 +1532,7 @@ export function LockedTradeDetailPage() {
                         dark={dark}
                         label={trade.pnl.pnlNetExecutable !== undefined ? "Close net" : "Mid P&L"}
                         value={trade.pnl.pnlNetExecutable !== undefined ? signedMoney(trade.pnl.pnlNetExecutable) : signedMoney(current.pnlMid)}
-                        tone={(trade.pnl.pnlNetExecutable ?? current.pnlMid ?? 0) >= 0 ? ((trade.pnl.pnlNetExecutable ?? current.pnlMid) === null ? "neutral" : "profit") : "loss"}
+                        tone={onlyEntryCost(trade, trade.pnl.pnlNetExecutable ?? current.pnlMid ?? null) ? "neutral" : (trade.pnl.pnlNetExecutable ?? current.pnlMid ?? 0) >= 0 ? ((trade.pnl.pnlNetExecutable ?? current.pnlMid) === null ? "neutral" : "profit") : "loss"}
                       />
                       <MetricTile dark={dark} label="IV change" value={current.ivChangePercent === null ? "—" : `${current.ivChangePercent > 0 ? "+" : ""}${current.ivChangePercent}%`} />
                       <MetricTile dark={dark} label="Net delta" value={current.netDelta ?? "—"} />
@@ -1614,7 +1615,7 @@ export function LockedTradeDetailPage() {
         {/* ── RIGHT STICKY INTELLIGENCE RAIL ── */}
         <aside className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-4">
           {/* Pinned Performance & Excursion Summary Pod */}
-          <Panel title="Position Performance" icon={TrendingUp} accent={(trade.realizedPnl ?? trade.pnl.value ?? 0) >= 0 ? "emerald" : "rose"} dark={dark}>
+          <Panel title="Position Performance" icon={TrendingUp} accent={trade.realizedPnl === null && onlyEntryCost(trade, trade.pnl.value) ? "indigo" : (trade.realizedPnl ?? trade.pnl.value ?? 0) >= 0 ? "emerald" : "rose"} dark={dark}>
             <div className="flex flex-col gap-3">
               <div className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 ${dark ? "border-[#272c38] bg-[#090d16]" : "border-slate-200 bg-slate-50/75"}`}>
                 <div className="min-w-0">

@@ -115,8 +115,12 @@ it("shows a changed-contract error for a compact radar lock without navigating",
   const store = configureStore({ reducer: { auth: authReducer }, preloadedState: { auth: { isAuthenticated: true, user: null, riskAcknowledged: true } } as never });
   render(<Provider store={store}><MemoryRouter initialEntries={["/radar"]}><LocationProbe /><LockTradeButton symbol="NIFTY" strategy="BULL_CALL_SPREAD" legs={LEGS} compact /></MemoryRouter></Provider>);
   await userEvent.click(screen.getByRole("button", { name: "Lock NIFTY BULL_CALL_SPREAD" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("SETUP_CHANGED");
+  // Plain words - the internal code is dropped - in a popup under the icon, dismissed with OK.
+  expect(await screen.findByRole("status")).toHaveTextContent("Contracts changed. Nothing was locked.");
+  expect(screen.getByRole("status").textContent).not.toContain("SETUP_CHANGED");
   expect(screen.getByLabelText("Current route")).toHaveTextContent("/radar");
+  await userEvent.click(screen.getByRole("button", { name: "OK" }));
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 it("SETUP_CHANGED with details shows viewed vs current strikes, and one tap locks the new setup", async () => {

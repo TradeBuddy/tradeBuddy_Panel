@@ -2266,7 +2266,7 @@ export function RadarPage() {
           </div>
         </div>
 
-        {radarTab === "SIGNALS" && <AutoTradeSignals dark={dark} />}
+        {radarTab === "SIGNALS" && <AutoTradeSignals dark={dark} scannerSummary={data} />}
 
         {radarTab === "SCANNER" && (
         <>

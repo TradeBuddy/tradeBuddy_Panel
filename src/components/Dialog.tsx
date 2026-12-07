@@ -10,7 +10,7 @@ let bodyOverflow = "";
  * (unless `busy`), focus moves into it on open and back to the opener on
  * close. Uses the app's existing modal styles.
  */
-export function Dialog({ title, subtitle, onClose, busy = false, width = 520, children, footer, role = "dialog" }: { title: string; subtitle?: string; onClose: () => void; busy?: boolean; width?: number; children: ReactNode; footer?: ReactNode; role?: "dialog" | "alertdialog" }) {
+export function Dialog({ title, subtitle, onClose, busy = false, width = 520, children, footer, role = "dialog", headerless = false }: { title: string; subtitle?: string; onClose: () => void; busy?: boolean; width?: number; children: ReactNode; footer?: ReactNode; role?: "dialog" | "alertdialog"; headerless?: boolean }) {
   const titleId = useId();
   const subtitleId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -57,18 +57,39 @@ export function Dialog({ title, subtitle, onClose, busy = false, width = 520, ch
 
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !busy && onClose()}>
-      <div ref={cardRef} className="modal-card" style={{ maxWidth: width }} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={subtitle ? subtitleId : undefined} tabIndex={-1}>
-        <div className="modal-header">
-          <div>
-            <h3 id={titleId}>{title}</h3>
-            {subtitle && <p id={subtitleId} className="m-0 text-2xs text-ink-muted">{subtitle}</p>}
-          </div>
-          <button type="button" className="modal-close" aria-label="Close" onClick={onClose} disabled={busy}>
-            <X size={16} />
-          </button>
-        </div>
-        <div className="px-4 py-3">{children}</div>
-        {footer && <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-4 py-3">{footer}</div>}
+      <div
+        ref={cardRef}
+        className={`modal-card${headerless ? " relative overflow-hidden" : ""}`}
+        style={{ maxWidth: width }}
+        role={role}
+        aria-modal="true"
+        aria-label={headerless ? title : undefined}
+        aria-labelledby={headerless ? undefined : titleId}
+        aria-describedby={!headerless && subtitle ? subtitleId : undefined}
+        tabIndex={-1}
+      >
+        {headerless ? (
+          <>
+            <button type="button" className="modal-close absolute right-4 top-4 z-10" aria-label="Close" onClick={onClose} disabled={busy}>
+              <X size={16} />
+            </button>
+            <div className="p-6">{children}</div>
+          </>
+        ) : (
+          <>
+            <div className="modal-header">
+              <div>
+                <h3 id={titleId}>{title}</h3>
+                {subtitle && <p id={subtitleId} className="m-0 text-2xs text-ink-muted">{subtitle}</p>}
+              </div>
+              <button type="button" className="modal-close" aria-label="Close" onClick={onClose} disabled={busy}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="px-4 py-3">{children}</div>
+            {footer && <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-4 py-3">{footer}</div>}
+          </>
+        )}
       </div>
     </div>, document.body
   );

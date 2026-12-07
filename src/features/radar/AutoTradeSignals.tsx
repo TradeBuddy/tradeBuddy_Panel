@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useGetAutoSignalsQuery, type AutoRecordDto, type AutoSignalDto, type AutoSignalsDto, type RadarPastSignalDto, type RadarSignalRecordDto, type RadarTodaySignalDto } from "../../api/radarApi";
+import { Link } from "react-router-dom";
+import { ArrowUpRight } from "lucide-react";
+import { useGetAutoSignalsQuery, useGetRadarTopOpportunitiesQuery, type AutoRecordDto, type AutoSignalDto, type AutoSignalsDto, type RadarPastSignalDto, type RadarSignalRecordDto, type RadarTodaySignalDto } from "../../api/radarApi";
+import type { RadarSummaryDto, RankedOpportunityDto } from "../../api/types";
 import { WatchStar } from "../../components/WatchStar";
 import { OiChainButton } from "../../components/OiChainButton";
 import { LockTradeButton } from "../../components/LockTradeButton";
 import { useGetPreferencesQuery } from "../../api/opportunityApi";
 import { riskBudgets } from "../settings/riskBudget";
+import { isWeakSetup, weakReason } from "../../utils/setupQuality";
+import { LOCKED_LOOKUP_ARGS, useGetLockedTradesQuery } from "../../api/tradesApi";
+import type { LockedTradeDto } from "../../api/types";
+import { onlyEntryCost, rulesPnl, startingSpreadCost, structureKey } from "../lockedTrades/format";
+export { startingSpreadCost };
+import { isHolding } from "../lockedTrades/holdings";
 import { useCreateTelegramAlertLinkMutation, useGetTradeAlertPrefsQuery, useUpdateTradeAlertPrefsMutation } from "../../api/tradeAlertsApi";
 
 /**
- * Options Radar "What to buy now", for people who buy on their own broker - in English or Hindi. One status line
+ * Options Radar "What to buy now", for people who buy on their own broker. One status line
  * (prices down / sell now / buy now / hold / nothing - next check), "Before you start" money guidance, one simple card
  * per signal, today's signals as still-OK-to-buy / hold / too late / sell now, the Radar's own results (labelled as
  * best case), alerts (browser, one-tap Telegram), a word glossary, and the older strategy list below as research.
  */
-type Lang = "en" | "hi";
 const inr = (v: number) => `${v < 0 ? "-" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 /**
  * Option prices move in ₹0.05 steps (NSE/BSE tick size) - a broker rejects a limit or stop like ₹533.01. Every order
@@ -42,13 +50,12 @@ const store = {
   set(key: string, value: string) { try { window.localStorage.setItem(key, value); } catch { /* private mode */ } },
 };
 
-/** Every user-facing phrase of the panel, in English and simple Hindi. */
+/** Every user-facing phrase of the panel. */
 const TEXT = {
   en: {
     title: "What to buy now",
     intro: "You buy and sell on your own broker (Groww, Zerodha, Upstox…) - TradeBuddy never places orders.",
     whyOnly: "Why only NIFTY and SENSEX? These signals made money in testing only on these two. BANKNIFTY lost money in the test we ran, and stocks aren't covered yet.",
-    lang: "हिंदी",
     loading: "Loading signals…",
     beforeTitle: "Before you start",
     before: (g: AutoSignalsDto["guide"]) => [
@@ -63,7 +70,7 @@ const TEXT = {
     ],
     dataDown: "Prices are not updating - don't buy now.",
     loadError: "Couldn't load the signals.", loginExpired: "Your login has expired - log in again to see signals.", retry: "Try again",
-    needBroker: "Connect your own Upstox account (Connections) to see live signals - live prices are only shown to users with their own connection.",
+    needBroker: "Live signals are unavailable right now - live market data is offline. Please contact your admin.",
     conflict: (a: string, b: string) => `Signals disagree: ${a} vs ${b}. The market is undecided - safer to skip. If you trade, buy only BEST NOW, never both.`,
     opposite: "Opposite to BEST NOW - don't buy both.",
     expiryDay: (sym: string, exp: string) => `Today is ${sym} expiry day. Buy the ${exp} contract shown - not today's expiring one, which can lose most of its value within hours.`,
@@ -149,113 +156,6 @@ const TEXT = {
       ["Expiry", "the date the option ends; these signals pick the next weekly expiry."], ["GTT / OCO", "one order at your broker with both target and stop-loss - whichever comes first sells, the other is cancelled."],
     ] as Array<[string, string]>,
   },
-  hi: {
-    title: "अभी क्या खरीदें",
-    intro: "आप अपने ब्रोकर (Groww, Zerodha, Upstox…) पर खुद खरीदते और बेचते हैं - TradeBuddy कोई ऑर्डर नहीं लगाता।",
-    whyOnly: "सिर्फ़ NIFTY और SENSEX क्यों? टेस्टिंग में ये सिग्नल सिर्फ़ इन्हीं दो पर मुनाफ़े में रहे। BANKNIFTY हमारे टेस्ट में घाटे में रहा, और शेयर अभी शामिल नहीं हैं।",
-    lang: "English",
-    loading: "सिग्नल लोड हो रहे हैं…",
-    beforeTitle: "शुरू करने से पहले",
-    before: (g: AutoSignalsDto["guide"]) => [
-      `इसके लिए कम से कम ${inr(g.minCapital)} रखें। एक साल की टेस्टिंग में (1 लॉट) एक खराब दौर में ${inr(g.worstFall)} तक का नुकसान हुआ, फिर रिकवरी हुई।`,
-      `लगभग आधे ट्रेड घाटे में जाते हैं - पर मुनाफ़े वाले ट्रेड बड़े होते हैं। टेस्टिंग में लगातार ${g.longestLosingRun} ट्रेड तक घाटे में गए।`,
-      "एक सिग्नल पर 1 लॉट से ज़्यादा कभी न लें, और नुकसान वापस पाने के लिए लॉट न बढ़ाएँ।",
-      `एक समय में एक ही सिग्नल रखें। ऊपर के ${inr(g.minCapital)} एक समय में एक के लिए हैं - दो एक साथ खुले हों तो जोखिम दोगुना।`,
-      "खरीदते ही अपने ब्रोकर पर टारगेट और स्टॉप-लॉस का ऑर्डर (GTT / OCO) लगा दें, ताकि बार-बार देखना न पड़े।",
-      "सिर्फ़ उसी दिन का ट्रेड: 15:15 तक बेच दें।",
-      "आँकड़े डिस्काउंट ब्रोकर (लगभग ₹20 प्रति ऑर्डर) मानकर हैं। फुल-सर्विस ब्रोकर पर आपका मुनाफ़ा थोड़ा कम होगा।",
-      "अलर्ट लगभग आधा मिनट देर से आ सकते हैं - असली सुरक्षा ब्रोकर पर लगा GTT / OCO ऑर्डर है।",
-    ],
-    dataDown: "भाव अपडेट नहीं हो रहे - अभी न खरीदें।",
-    loadError: "सिग्नल लोड नहीं हो सके।", loginExpired: "आपका लॉगिन खत्म हो गया - सिग्नल देखने के लिए फिर से लॉगिन करें।", retry: "फिर कोशिश करें",
-    needBroker: "लाइव सिग्नल देखने के लिए अपना Upstox अकाउंट (Connections में) जोड़ें - लाइव भाव सिर्फ़ उन्हीं को दिखते हैं जिनका अपना कनेक्शन है।",
-    conflict: (a: string, b: string) => `सिग्नल आपस में उलटे हैं: ${a} बनाम ${b}। बाज़ार तय नहीं कर पा रहा - छोड़ना बेहतर। अगर ट्रेड करें तो सिर्फ़ BEST NOW खरीदें, दोनों कभी नहीं।`,
-    opposite: "यह BEST NOW का उलटा है - दोनों न खरीदें।",
-    expiryDay: (sym: string, exp: string) => `आज ${sym} की एक्सपायरी है। दिखाया गया ${exp} वाला कॉन्ट्रैक्ट खरीदें - आज खत्म होने वाला नहीं, उसकी कीमत कुछ ही घंटों में ज़्यादातर खत्म हो सकती है।`,
-    eventBanner: (name: string, at: string) => `आज बड़ी खबर है: ${name}, ${at} पर। भाव अचानक उछल सकते हैं। ट्रेंड सिग्नल आज बंद है; टेस्टिंग में बाकी सिग्नल भी ऐसे दिनों पर घाटे में रहे - छोड़ें या छोटा रखें।`,
-    disclaimer: "सिर्फ़ जानकारी के लिए - यह निवेश सलाह नहीं है। हर ऑर्डर आप खुद तय करते और लगाते हैं, और ऑप्शन में लगाई गई रकम का बड़ा हिस्सा डूब सकता है।",
-    phoneAlerts: "इस फ़ोन पर अलर्ट के लिए Telegram इस्तेमाल करें।",
-    pastTitle: "पहले के सिग्नल और उनका नतीजा",
-    pastLine: (time: string, c: string, entry: string, why: string, exit: string) => `${time} ${c}: खरीद ${entry} → ${why} ${exit}`,
-    whyMomentum: (sym: string, pct: string) => `${sym} आज के खुलने से ${pct} पर है और उसी दिशा में चल रहा है; प्रेडिक्शन इंजन भी सहमत है।`,
-    whyGap: (sym: string, pct: string) => `${sym} कल के मुकाबले ${pct} पर खुला; यह गैप के पलटने पर दाँव है।`,
-    whyIndicator: (up: boolean, score: string) => `चार्ट इंडिकेटर ${up ? "ऊपर" : "नीचे"} की ओर इशारा कर रहे हैं (स्कोर ${score})।`,
-    todayLine: (v: "STRONG" | "OK" | "WEAK", rr: number | null) => v === "STRONG" ? `आज अच्छा${rr ? `: संभावित मुनाफ़ा संभावित नुकसान का ${rr} गुना है` : ""}।` : v === "WEAK" ? "" : `आज ठीक${rr ? `: संभावित मुनाफ़ा संभावित नुकसान का ${rr} गुना है` : ""}।`,
-    bufferNote: (p: string) => `नतीजों में ${p} गिना गया है - बेचने वाले का भाव और थोड़ा खर्च।`,
-    sellNow: (c: string, why: string, pnl: string) => `अभी बेचें: ${c} - ${why}${pnl}।`,
-    buyNow: (c: string) => `अभी खरीदें: ${c} - नीचे कार्ड देखें।`,
-    buyFromRow: (c: string, at: string, until: string, max: string) => `अभी खरीदें: ${c} (${at} पर आया) - ${until} तक, ${max} या उससे कम में।`,
-    hold: (c: string, sell: string) => `अगर आपने ${c} खरीदा है: रखे रहें। ${sell}`,
-    weakNow: (next: string) => `अभी के सिग्नल कमज़ोर हैं - छोड़ना बेहतर। ${next}।`,
-    nothing: (next: string) => `अभी खरीदने को कुछ नहीं। ${next}।`,
-    good: "अच्छा - खरीदें", fair: "ठीक - तभी, जब BEST NOW न हो", weak: "आज कमज़ोर",
-    weakLine: "आज कमज़ोर: संभावित नुकसान लगभग संभावित मुनाफ़े जितना है। छोड़ना बेहतर।",
-    call: (s: string) => `कॉल - ${s} ऊपर जाए तो फ़ायदा`, put: (s: string) => `पुट - ${s} नीचे जाए तो फ़ायदा`,
-    names: { MIDDAY_MOMENTUM: "ट्रेंड सिग्नल", GAP_FADE: "ओपनिंग-गैप पलटाव", INDICATOR: "इंडिकेटर सिग्नल" } as Record<string, string>,
-    buy: (name: string, p: string) => `${name} लगभग ${p} पर खरीदें।`,
-    lossAt: (p: string) => p, lossWhen: (s: string, lvl: number) => `जब ${s} ${lvl} पर पहुँचे`,
-    sell: (t: string, loss: string) => `टारगेट ${t} · स्टॉप-लॉस ${loss} · भाव कुछ भी हो, 15:15 तक बेच दें।`,
-    sellNoTarget: (loss: string) => `स्टॉप-लॉस ${loss} · भाव कुछ भी हो, 15:15 पर बेच दें।`,
-    money: (lot: number, cost: string) => `1 लॉट (${lot}) की कीमत ${cost}`, canMake: "लगभग कमा सकते हैं", orLose: "या लगभग गँवा सकते हैं", lose: "लगभग गँवा सकते हैं",
-    noQuote: (s: string, side: string, k: number | null) => `${s} पर सिग्नल (${side}, ${k ?? "-"} के पास) - ऑप्शन का लाइव भाव अभी नहीं मिला; खरीदने से पहले इंतज़ार करें।`,
-    details: "ऑर्डर की जानकारी और कारण",
-    limit: (p: string, max: string, by: string | null) => `लिमिट ऑर्डर ${p}; ${max} से ज़्यादा न दें।${by ? ` सिर्फ़ ${by} तक खरीदें।` : ""}`,
-    first: (at: string, p: string, max: string) => `पहली बार ${at} पर ${p} में दिखा - अगर भाव अब ${max} से ऊपर है तो छोड़ दें।`,
-    gtt: (t: string | null, sl: string | null) => `खरीदने के बाद ब्रोकर पर GTT / OCO ऑर्डर लगाएँ${t ? `: टारगेट ${t}` : ""}${sl ? `${t ? "," : ":"} स्टॉप-लॉस ${sl}` : ""}।`,
-    slNote: (s: string, lvl: number) => `स्टॉप-लॉस का भाव ${s} ${lvl} से निकाला गया है, इसलिए थोड़ा अलग हो सकता है।`,
-    trail: (p: string) => `जब भाव ${p} तक पहुँच जाए, तो सबसे ऊँचे भाव से 25% गिरने पर बेच दें।`,
-    why: "कारण", testing: "टेस्टिंग में (अनुमानित भाव)",
-    todayTitleOpen: "आज का सिग्नल खरीद चुके हैं?", todayTitleDone: "आज के सिग्नल",
-    stillOk: "अभी भी खरीद सकते हैं", holdBadge: "रखे रहें", sellBadge: "अभी बेचें", done: "बंद",
-    boughtAt: (p: string, at: string) => `सिग्नल भाव ${p} (${at} पर)`,
-    lotQty: (lot: number) => `1 लॉट = ${lot} यूनिट`, perLot: "प्रति लॉट",
-    stillOkText: (until: string, max: string) => `${until} तक, ${max} या कम में अभी भी खरीद सकते हैं।`,
-    tooLate: "अब इसे खरीदने में देर हो गई - यह सिर्फ़ उनके लिए है जो पहले खरीद चुके हैं।",
-    smallDip: "खरीदने के तुरंत बाद थोड़ा माइनस दिखना सामान्य है (खरीद/बिक्री भाव का अंतर और चार्ज)। घबराकर न बेचें - आपका स्टॉप-लॉस ऑर्डर ही तय करेगा।",
-    dipBig: (pct: number) => `सिग्नल भाव से ${pct}% नीचे, पर स्टॉप-लॉस से ऊपर। योजना: सिर्फ़ टारगेट, स्टॉप-लॉस या 15:15 पर बेचें।`,
-    sameBet: "यह BEST NOW जैसा ही दाँव है (NIFTY और SENSEX साथ चलते हैं) - इनमें से एक ही खरीदें।",
-    overLimit: (loss: string, limit: string) => `आपके लिए बड़ा: स्टॉप-लॉस पर लगभग ${loss} का नुकसान हो सकता है - आपकी प्रति ट्रेड सीमा ${limit} से ज़्यादा (Preferences → Max risk per trade)। इसे छोड़ें।`,
-    overLimitStatus: (c: string, loss: string, limit: string) => `छोड़ें: ${c} में स्टॉप-लॉस पर लगभग ${loss} का नुकसान हो सकता है - आपकी प्रति ट्रेड सीमा ${limit} से ज़्यादा।`,
-    heldOpposite: (contract: string, at: string) => `यह ${contract} (${at} पर दिखा, अभी खुला) का उलटा दाँव है। अगर आपने वह खरीदा है, तो यह न खरीदें।`,
-    heldSame: (contract: string, at: string) => `${contract} (${at} पर दिखा) अभी खुला है। अगर वह आपके पास है, तो इसे छोड़ें - दो एक साथ रखने से जोखिम दोगुना होता है।`,
-    noGood: "अभी कोई अच्छा सिग्नल नहीं - नीचे वाले सिर्फ़ ठीक (FAIR) हैं।",
-    howToBuy: (max: string, by: string | null) => `${max} या कम पर LIMIT ऑर्डर से खरीदें - मार्केट ऑर्डर नहीं।${by ? ` सिर्फ़ ${by} तक खरीदें; तब तक न भरे तो छोड़ दें।` : ""}`,
-    grid: { max: (m: string) => `ज़्यादा से ज़्यादा ${m}`, buy: "खरीदें", target: "टारगेट", stop: "स्टॉप-लॉस", exit: "बेचें", hold: "15:15 तक रखें", cost: "लागत (1 लॉट)", profit: "टारगेट पर मुनाफ़ा", loss: "स्टॉप-लॉस पर नुकसान", exp: "एक्सपायरी" },
-    otherFair: (n: number) => `बाकी ठीक सिग्नल (${n})`,
-    whyHold: "रखे क्यों रहें?",
-    sold: (why: string, p: string, at: string) => `बेचा: ${why}, ${p} पर (${at})`,
-    holdNoTarget: "इस सिग्नल का टेस्ट किया हुआ नियम 15:15 तक रखना है। एक साल की टेस्टिंग में जल्दी मुनाफ़ा बुक करने से कुल मुनाफ़ा लगभग आधा रह गया - बड़े दिन बाकी दिनों की भरपाई करते हैं, इसलिए यह मुनाफ़ा 15:15 से पहले घट भी सकता है।",
-    now: "अभी",
-    resultsTitle: (since: string | null) => `अब तक के नतीजे${since ? ` (${since} से)` : ""}`,
-    resultsNote: "सिग्नल के भाव पर खरीद और समय पर बिक्री मानकर गिना गया - आपके असली नतीजे आमतौर पर थोड़े कम होंगे।",
-    calls: "कॉल", puts: "पुट", last30: "पिछले 30 दिन",
-    noResults: "अभी कोई नतीजा नहीं",
-    results: (n: number, won: number, net: string) => `${n} सिग्नल, ${won} जीते, ${net}`,
-    resultsStart: "पहला सिग्नल बंद होने पर शुरू होंगे (सिग्नल 15:15 तक बंद होते हैं)।",
-    streak: (n: number, max: number) => `पिछले ${n} सिग्नल घाटे में रहे। ऐसा होता है - टेस्टिंग में लगातार ${max} तक घाटे में गए। नुकसान वापस पाने के लिए लॉट न बढ़ाएँ।`,
-    whyNothing: (_n: number, at: string) => `अभी नया सिग्नल क्यों नहीं? (${at} IST तक)`,
-    exitReason: (r: string | null) => ({ "Target hit (+50%)": "टारगेट पहुँच गया (+50%)", "Trailing exit (fell 25% from its best)": "ऊपर से 25% गिरा", "Stop hit": "स्टॉप-लॉस लगा", "15:15 exit": "15:15 का समय" } as Record<string, string>)[r ?? ""] ?? r ?? "बाहर निकलें",
-    nextLine: (n: NonNullable<AutoSignalsDto["nextCheck"]>) => {
-      const day = (d: string) => (d === "tomorrow" ? "कल" : d);
-      return n.kind === "CLOSED_TODAY" ? `आज बाज़ार बंद है - अगली जाँच ${day(n.day)} 09:30`
-        : n.kind === "BEFORE_OPEN" ? "जाँच 09:30 से शुरू होकर 14:30 तक हर मिनट चलती है"
-          : n.kind === "GAP_NOW" || n.kind === "WATCHING" ? "14:30 तक हर मिनट जाँच चल रही है"
-              : `अगली जाँच: ${day(n.day)} 09:30`;
-    },
-    alertBrowserOn: "🔔 ब्राउज़र अलर्ट चालू", alertBrowserOff: "🔔 ब्राउज़र अलर्ट चालू करें",
-    alertNudge: "सिग्नल कुछ ही मिनट रहते हैं - अलर्ट चालू करें ताकि कोई छूटे नहीं।",
-    tgOn: "Telegram अलर्ट चालू", tgTurnOn: "Telegram अलर्ट चालू करें", tgConnect: "Telegram जोड़ें", tgOpen: "Telegram खोलें और Start दबाएँ",
-    tgManual: (bot: string | null) => [`Telegram में ${bot ? `@${bot}` : "TradeBuddy बॉट"} खोलें और Start दबाएँ।`, "@userinfobot खोलें और Start दबाएँ - वह आपका id नंबर भेजेगा।", "वह नंबर Preferences → Alerts → Telegram chat id में डालें, फिर यहाँ आकर Telegram अलर्ट चालू करें।"],
-    howTitle: "यह कैसे काम करता है, नियम और पिछले नतीजे",
-    weakerTitle: (n: number) => `${n} कमज़ोर सिग्नल - ज़्यादातर लोग इन्हें छोड़ देते हैं`,
-    glossTitle: "इन शब्दों का मतलब?",
-    gloss: [
-      ["कॉल (CE)", "ऐसा ऑप्शन जो इंडेक्स ऊपर जाने पर बढ़ता है।"], ["पुट (PE)", "ऐसा ऑप्शन जो इंडेक्स नीचे जाने पर बढ़ता है।"],
-      ["प्रीमियम", "एक ऑप्शन यूनिट का भाव; आप प्रीमियम × लॉट साइज़ चुकाते हैं।"], ["लॉट", "यूनिट की तय संख्या जो एक साथ खरीदनी होती है - एक्सचेंज तय करता है; हर कार्ड पर लिखी है।"],
-      ["टारगेट", "वह भाव जहाँ मुनाफ़े के लिए बेचते हैं।"], ["स्टॉप-लॉस", "वह भाव जहाँ बड़ा नुकसान रोकने के लिए बेचते हैं।"],
-      ["एक्सपायरी", "वह तारीख जब ऑप्शन खत्म होता है; ये सिग्नल अगली साप्ताहिक एक्सपायरी चुनते हैं।"], ["GTT / OCO", "ब्रोकर पर एक ऑर्डर जिसमें टारगेट और स्टॉप-लॉस दोनों होते हैं - जो पहले लगे वह बिकता है, दूसरा रद्द हो जाता है।"],
-    ] as Array<[string, string]>,
-  },
 };
 type T = (typeof TEXT)["en"];
 
@@ -270,7 +170,7 @@ function sellSentence(t: T, target: number | null, stop: number | null, indexSto
   return target !== null ? t.sell(maxPx(target), loss) : t.sellNoTarget(loss);
 }
 
-/** The plain-language "why" for a live signal, in the chosen language (falls back to the server's English reason). */
+/** The plain-language "why" for a live signal (falls back to the server's reason). */
 function whyText(t: T, s: AutoSignalDto): string {
   const pct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
   if (s.experiment === "MIDDAY_MOMENTUM" && s.movePercent != null) return t.whyMomentum(s.symbol, pct(s.movePercent));
@@ -548,10 +448,285 @@ function AlertControls({ t, dark, browserOn, setBrowserOn }: { t: T; dark: boole
   );
 }
 
-export function AutoTradeSignals({ dark }: { dark: boolean }) {
-  const [lang, setLangState] = useState<Lang>(() => (store.get("radar-signal-lang") === "hi" ? "hi" : "en"));
-  const setLang = (l: Lang) => { setLangState(l); store.set("radar-signal-lang", l); };
-  const t: T = TEXT[lang];
+/** "Ready 12 min" from when the setup entered its current status. */
+const readyFor = (since?: string) => {
+  if (!since) return null;
+  const mins = Math.floor((Date.now() - new Date(since).getTime()) / 60_000);
+  if (!Number.isFinite(mins) || mins < 1) return "Ready just now";
+  return mins < 60 ? `Ready ${mins} min` : `Ready ${Math.floor(mins / 60)}h ${mins % 60}m`;
+};
+
+/**
+ * The chance of profit that goes with the plan: over the holding period (the same span as the expected profit) when
+ * the radar sends one, else the to-expiry figure - labelled either way, so two time frames are never mixed silently.
+ */
+export function setupChance(o: Pick<RankedOpportunityDto, "probabilityOfProfit" | "holdingOutlook">): { label: string; value: number | null } {
+  const hold = o.holdingOutlook;
+  if (hold && hold.probabilityOfProfit !== null) return { label: `Chance · ${hold.label.toLowerCase()}`, value: hold.probabilityOfProfit };
+  return { label: "Chance · to expiry", value: o.probabilityOfProfit };
+}
+
+/** Identical legs once, with a count: a 1:2 backspread reads "BUY 2× 2260 CE", not the same chip twice. */
+export function mergedLegs(legs: RankedOpportunityDto["legs"]) {
+  const out: Array<{ action: string; strike: number; optionType: string; count: number }> = [];
+  for (const leg of legs) {
+    const same = out.find((m) => m.action === leg.action && m.strike === leg.strike && m.optionType === leg.optionType);
+    if (same) same.count += 1;
+    else out.push({ action: leg.action, strike: leg.strike, optionType: leg.optionType, count: 1 });
+  }
+  return out;
+}
+
+/** A Ready setup to buy: the legs, three numbers, the one thing to expect after buying, and the Radar's own actions. */
+function ReadySetupCard({ o, dark, otherOnStock, best = false, alternatives = 0 }: { o: RankedOpportunityDto; dark: boolean; otherOnStock: number; best?: boolean; alternatives?: number }) {
+  const soft = dark ? "text-slate-400" : "text-slate-500";
+  const strong = dark ? "text-white" : "text-slate-950";
+  const weak = isWeakSetup(o);
+  const weakNote = weak ? weakReason(o, inr) : undefined;
+  const detail = `/opportunity/${encodeURIComponent(o.underlyingSymbol)}/${encodeURIComponent(o.strategy)}`;
+  const exp = o.expiry ? new Date(o.expiry).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : null;
+  const since = readyFor(o.statusSince);
+  const spreadCost = startingSpreadCost(o.legs);
+  const edge = o.expectedEdge && o.expectedEdge.netEdge > 0 ? o.expectedEdge : null;
+  // The chance over the same hold the expected profit is measured on; the to-expiry figure only when there's no hold.
+  const chance = setupChance(o);
+  const stat = (label: string, value: ReactNode, tone = strong) => (
+    <div className="min-w-0">
+      <span className={`block text-[0.62rem] font-bold uppercase tracking-wide ${soft}`}>{label}</span>
+      <strong className={`block truncate text-[0.95rem] font-extrabold tabular-nums ${tone}`}>{value}</strong>
+    </div>
+  );
+  return (
+    <article
+      aria-label={`${o.underlyingSymbol} ${o.strategyLabel}`}
+      className={`flex flex-col rounded-xl border border-l-4 p-3 transition-shadow hover:shadow-md ${dark ? "border-[#272c38] bg-[#171b24]" : "border-slate-200 bg-white"} ${weak ? "border-l-amber-400" : "border-l-emerald-500"}`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link to={detail} className={`text-base font-extrabold tracking-tight no-underline hover:underline ${strong}`}>{o.underlyingSymbol}</Link>
+            {best && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[0.65rem] font-bold text-emerald-700 dark:text-emerald-300">Best pick</span>}
+            {weak && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[0.65rem] font-bold text-amber-700 dark:text-amber-300" title={weakNote}>Low grade</span>}
+          </div>
+          <p className={`m-0 mt-0.5 text-xs font-semibold ${dark ? "text-slate-300" : "text-slate-700"}`}>
+            {o.strategyLabel}
+            {exp && <span className={`font-medium ${soft}`}> · Exp {exp}</span>}
+          </p>
+        </div>
+        {/* Same actions as a Radar row. */}
+        <div
+          className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-1 py-1 [&_.row-action]:!m-0 [&_.row-action]:!opacity-100 [&_.row-action]:!border ${
+            dark
+              ? "border-[#272c38] bg-[#12151c] [&_.row-action]:!border-[#272c38] [&_.row-action]:!bg-[#1b202b] [&_.row-action]:!text-slate-300 [&_.row-action:hover:not(:disabled)]:!border-blue-400/60 [&_.row-action:hover:not(:disabled)]:!text-blue-400"
+              : "border-slate-200/95 bg-slate-50/90 [&_.row-action]:!border-slate-200 [&_.row-action]:!bg-white [&_.row-action]:!text-slate-600 [&_.row-action:hover:not(:disabled)]:!border-blue-300 [&_.row-action:hover:not(:disabled)]:!text-blue-700"
+          }`}
+        >
+          <LockTradeButton symbol={o.underlyingSymbol} strategy={o.strategy} legs={o.legs} entryPerUnit={o.exitPlan?.entryPerUnit} weakNote={weakNote} compact />
+          <WatchStar symbol={o.underlyingSymbol} opp={o} weakNote={weakNote} />
+          <OiChainButton symbol={o.underlyingSymbol} variant="icon" />
+          <Link className="row-action" to={detail} aria-label={`View ${o.underlyingSymbol} details`} title="Details">
+            <ArrowUpRight size={14} />
+          </Link>
+        </div>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap gap-1">
+        {mergedLegs(o.legs).map((leg) => (
+          <span
+            key={`${leg.action}-${leg.strike}-${leg.optionType}`}
+            className={`rounded-md border px-1.5 py-0.5 text-[0.68rem] font-bold tabular-nums ${
+              leg.action === "BUY"
+                ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                : "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+            }`}
+          >
+            {leg.action} {leg.count > 1 ? `${leg.count}× ` : ""}{leg.strike} {leg.optionType}
+          </span>
+        ))}
+      </div>
+
+      {edge && (
+        <div className={`mt-2.5 rounded-lg border px-2.5 py-2 ${dark ? "border-emerald-500/30 bg-emerald-500/10" : "border-emerald-200 bg-emerald-50"}`}>
+          <span className={`block text-[0.62rem] font-bold uppercase tracking-wide ${dark ? "text-emerald-300" : "text-emerald-800"}`}>
+            Expected profit, after all costs{edge.horizon ? ` · ${edge.horizon.toLowerCase()}` : ""}
+          </span>
+          <strong className="block text-lg font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">+{inr(edge.netEdge)}</strong>
+          <span className={`block text-[0.65rem] ${dark ? "text-emerald-200/80" : "text-emerald-900/70"}`}>Per lot, model estimate - the average result, not every trade.</span>
+        </div>
+      )}
+
+      <div className={`mt-2 grid grid-cols-3 gap-x-3 rounded-lg border p-2.5 ${dark ? "border-[#272c38] bg-[#12151c]" : "border-slate-100 bg-slate-50/80"}`}>
+        {stat("Can make", o.maxProfit != null ? `up to ${inr(o.maxProfit)}` : "No cap", "text-emerald-600 dark:text-emerald-400")}
+        {stat("Can lose", o.maxLoss != null ? `up to ${inr(o.maxLoss)}` : "No cap", "text-rose-600 dark:text-rose-400")}
+        {stat(chance.label, chance.value !== null ? `${Math.round(chance.value)}%` : "-")}
+      </div>
+
+      {spreadCost !== null && spreadCost > 0 && (
+        <p className={`m-0 mt-2 rounded-md px-2 py-1.5 text-[0.72rem] ${dark ? "bg-slate-800/60 text-slate-300" : "bg-slate-100 text-slate-600"}`}>
+          <strong className={strong}>Entry cost about {inr(spreadCost)}</strong>: right after you buy, Holdings shows about −{inr(spreadCost)} in grey. That is the bid/ask spread, not a loss - and it is already taken out of the +profit above.
+        </p>
+      )}
+      {otherOnStock > 0 && (
+        <p className="m-0 mt-1.5 text-[0.72rem] font-semibold text-amber-700 dark:text-amber-400">
+          You already hold {otherOnStock === 1 ? "a position" : `${otherOnStock} positions`} on {o.underlyingSymbol} - this adds to the same bet.
+        </p>
+      )}
+
+      <div className={`mt-2 flex items-center justify-between gap-2 border-t pt-2 text-[0.7rem] ${dark ? "border-[#272c38]" : "border-slate-100"} ${soft}`}>
+        <span>
+          {since ?? "Passed every entry check"}
+          {alternatives > 0 && ` · best of ${alternatives + 1} on ${o.underlyingSymbol}`}
+        </span>
+        <Link to={detail} className="font-bold text-blue-600 no-underline hover:underline dark:text-blue-400">View setup →</Link>
+      </div>
+    </article>
+  );
+}
+
+/** A Ready setup you already hold: one line and a link to it - not a second buy card. */
+function HeldSetupRow({ o, trade, dark }: { o: RankedOpportunityDto; trade: LockedTradeDto; dark: boolean }) {
+  const pnl = rulesPnl(trade);
+  const entryOnly = onlyEntryCost(trade, pnl);
+  return (
+    <Link
+      to={`/trades/${trade.id}`}
+      className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-xs no-underline ${dark ? "border-[#272c38] bg-[#171b24] text-slate-200 hover:border-blue-400/50" : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"}`}
+    >
+      <span className="min-w-0">
+        <strong className={dark ? "text-white" : "text-slate-950"}>{o.underlyingSymbol}</strong> · {o.strategyLabel}
+      </span>
+      <span className="tabular-nums">
+        {pnl !== null && (
+          <>
+            If you close now{" "}
+            <strong className={entryOnly ? "text-slate-500 dark:text-slate-400" : pnl >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>{pnl >= 0 ? "+" : "−"}{inr(Math.abs(pnl))}</strong>
+            {entryOnly && " (entry cost, not a loss)"}
+            {" · "}
+          </>
+        )}
+        <span className="font-bold text-blue-600 dark:text-blue-400">Open →</span>
+      </span>
+    </Link>
+  );
+}
+
+function ReadyScannerSetups({ dark, scannerSummary }: { dark: boolean; scannerSummary?: RadarSummaryDto }) {
+  const { data: restSummary } = useGetRadarTopOpportunitiesQuery(undefined, { skip: !!scannerSummary });
+  const data = scannerSummary ?? restSummary;
+  // Your open positions: a Ready setup you already hold is listed as yours, not offered again.
+  const { data: locks } = useGetLockedTradesQuery(LOCKED_LOOKUP_ARGS);
+  const holdings = (locks?.items ?? []).filter(isHolding);
+
+  if (!data) return null;
+  const readySetups: RankedOpportunityDto[] = (data.topOpportunities ?? [])
+    .filter((o) => {
+      // Same rule as the Radar's "Ready" pill: lifecycle READY and the engine's confirmed state (QUALIFIED).
+      // recommendationState is never "READY" - a confirmed setup comes through as QUALIFIED.
+      if (o.status !== "READY" || (o.recommendationState ?? "QUALIFIED") !== "QUALIFIED") return false;
+      if (o.maxProfit !== null && o.maxProfit <= 0) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const edgeDiff = (b.expectedEdge?.netEdge ?? 0) - (a.expectedEdge?.netEdge ?? 0);
+      if (edgeDiff !== 0) return edgeDiff;
+      const rrDiff = (b.riskRewardRatio ?? 0) - (a.riskRewardRatio ?? 0);
+      if (rrDiff !== 0) return rrDiff;
+      return b.confidenceScore - a.confidenceScore;
+    });
+
+  // Only setups the model expects to make money AFTER the spread and charges - the starting dip is already paid for in it.
+  const profitable = readySetups.filter((o) => (o.expectedEdge?.netEdge ?? 0) > 0);
+  const noEdge = readySetups.length - profitable.length;
+
+  const heldOf = (o: RankedOpportunityDto) => {
+    const key = structureKey(o.underlyingSymbol, o.strategy, o.legs);
+    return holdings.find((t) => structureKey(t.underlyingSymbol, t.strategy, t.legs ?? []) === key) ?? null;
+  };
+  const held = profitable.flatMap((o) => {
+    const trade = heldOf(o);
+    return trade ? [{ o, trade }] : [];
+  });
+  // The best signal per stock, not every variant: two setups on one stock are the same bet twice. "Best" = the most
+  // expected profit per rupee at risk, then the better chance - so a slightly bigger edge never wins by risking far more.
+  const perRisk = (o: RankedOpportunityDto) => o.expectedEdge?.edgePerRisk ?? (o.maxLoss ? (o.expectedEdge?.netEdge ?? 0) / o.maxLoss : 0);
+  const better = (a: RankedOpportunityDto, b: RankedOpportunityDto) => perRisk(b) - perRisk(a) || (setupChance(b).value ?? 0) - (setupChance(a).value ?? 0);
+  const candidates = profitable.filter((o) => !heldOf(o)).sort(better);
+  const alternativesOf = new Map<string, number>();
+  const toBuy = candidates.filter((o) => {
+    const seenBefore = alternativesOf.has(o.underlyingSymbol);
+    alternativesOf.set(o.underlyingSymbol, seenBefore ? alternativesOf.get(o.underlyingSymbol)! + 1 : 0);
+    return !seenBefore;
+  });
+  const soft = dark ? "text-slate-400" : "text-slate-500";
+  const scanned = data.trackedUnderlyingsCount ?? data.topOpportunities.length;
+
+  return (
+    <section aria-label="Ready setups" className={`mt-4 rounded-2xl border p-3 sm:p-4 ${dark ? "border-[#272c38] bg-[#141821]" : "border-slate-200 bg-white/80"}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className={`m-0 text-sm font-extrabold ${dark ? "text-white" : "text-slate-950"}`}>Ready setups</h3>
+        <span className={`rounded-full px-2.5 py-0.5 text-[0.7rem] font-bold ${toBuy.length > 0 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : dark ? "bg-slate-800 text-slate-400" : "bg-slate-100 text-slate-600"}`}>
+          {toBuy.length} to buy
+        </span>
+        <span className={`text-[0.7rem] font-semibold ${soft}`}>of {scanned} stocks &amp; indices scanned</span>
+      </div>
+      <p className={`m-0 mt-0.5 text-xs ${soft}`}>
+        Only setups expected to make money <strong>after</strong> the spread and charges. Expected profit is the model&apos;s estimate - not a promise.
+      </p>
+
+      {toBuy.length === 0 ? (
+        <p className={`m-0 mt-3 rounded-lg border border-dashed px-3 py-2.5 text-xs ${dark ? "border-[#2d3342]" : "border-slate-200"} ${soft}`}>
+          {held.length > 0
+            ? "Nothing new to buy - the profitable setups below are already yours."
+            : `No setup is expected to make money after costs right now - watching all ${scanned} scanned stocks & indices live.`}
+        </p>
+      ) : (
+        <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {toBuy.map((o, i) => (
+            <ReadySetupCard
+              key={`${o.underlyingSymbol}-${o.strategy}`}
+              o={o}
+              dark={dark}
+              best={i === 0 && toBuy.length > 1}
+              alternatives={alternativesOf.get(o.underlyingSymbol) ?? 0}
+              otherOnStock={holdings.filter((t) => t.underlyingSymbol === o.underlyingSymbol).length}
+            />
+          ))}
+        </div>
+      )}
+
+      {held.length > 0 && (
+        <div className="mt-3">
+          <p className={`m-0 mb-1.5 text-[0.68rem] font-bold uppercase tracking-wide ${soft}`}>Already yours ({held.length})</p>
+          <div className="flex flex-col gap-1.5">
+            {held.map(({ o, trade }) => <HeldSetupRow key={trade.id} o={o} trade={trade} dark={dark} />)}
+          </div>
+        </div>
+      )}
+
+      {noEdge > 0 && (
+        <p className={`m-0 mt-2.5 text-[0.7rem] ${soft}`}>
+          {noEdge} other Ready setup{noEdge === 1 ? " is" : "s are"} hidden - not expected to make money after costs.
+        </p>
+      )}
+
+      {/* Said once for the section, not on every card. */}
+      {profitable.length > 0 && (
+        <details className={`mt-3 text-xs ${soft}`}>
+          <summary className="cursor-pointer font-semibold">Why does it show a loss right after I buy?</summary>
+          <ul className="m-0 mt-1.5 list-disc space-y-1 pl-4">
+            <li>Every new trade starts a little below ₹0: you pay the bid/ask spread and charges to get in and out. Holdings shows that starting minus in grey as the &quot;entry cost&quot;; it only turns red once the market itself moves against you. The cost is already taken out of the expected profit on each card.</li>
+            <li>Only the best setup per stock is shown - the most expected profit for the money at risk. Two setups on one stock would be the same bet twice.</li>
+            <li>&quot;Chance&quot; is the model&apos;s estimate over the period shown next to it. Below 50% means most single trades lose - these are built so the wins are bigger than the losses. Judge them over many trades, not one.</li>
+            <li>After you buy, follow it in Holdings: the plan exits at its target or its stop-loss, not on the first small move.</li>
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+export function AutoTradeSignals({ dark, scannerSummary }: { dark: boolean; scannerSummary?: RadarSummaryDto }) {
+  const t: T = TEXT.en;
   const [browserOn, setBrowserOnState] = useState(() => store.get("radar-signal-browser-alerts") === "1" && typeof Notification !== "undefined" && Notification.permission === "granted");
   const setBrowserOn = (on: boolean) => { setBrowserOnState(on); store.set("radar-signal-browser-alerts", on ? "1" : "0"); };
   const [fast, setFast] = useState(false);
@@ -567,10 +742,11 @@ export function AutoTradeSignals({ dark }: { dark: boolean }) {
     const code = (error as { status?: number } | undefined)?.status;
     const expired = code === 401, noBroker = code === 403;
     return (
-      <section className={`relative z-10 rounded-2xl border p-3 sm:p-4 ${panel}`} aria-label="What to buy now" lang={lang}>
+      <section className={`relative z-10 rounded-2xl border p-3 sm:p-4 ${panel}`} aria-label="What to buy now">
         <h2 className={`m-0 text-lg font-extrabold ${dark ? "text-white" : "text-slate-950"}`}>{t.title}</h2>
         <p className="m-0 mt-2 rounded-xl border border-rose-400 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700" role="alert">{expired ? t.loginExpired : noBroker ? t.needBroker : t.loadError}</p>
         {!expired && !noBroker && <button type="button" onClick={() => void refetch()} className={`mt-2 rounded-lg border px-2.5 py-1 text-xs font-semibold ${dark ? "border-[#2d3342] text-slate-200" : "border-slate-300 bg-white text-slate-700"}`}>{t.retry}</button>}
+        <ReadyScannerSetups dark={dark} scannerSummary={scannerSummary} />
       </section>
     );
   }
@@ -617,14 +793,11 @@ export function AutoTradeSignals({ dark }: { dark: boolean }) {
   const card = (s: AutoSignalDto) => <SignalCard key={`${s.symbol}-${s.experiment}`} t={t} s={s} dark={dark} best={s === best} opposite={!!best && s !== best && dirOf(s) !== dirOf(best)} held={!!best && s !== best && dirOf(s) === dirOf(best) && s.today?.verdict !== "WEAK" ? t.sameBet : heldFor(s)} overLimit={limit !== null && tooBig(s.today?.lossAtStop) ? t.overLimit(inr(s.today?.lossAtStop ?? 0), inr(limit)) : null} />;
   const subhead = `m-0 mt-3 text-xs font-extrabold uppercase tracking-wide ${dark ? "text-slate-300" : "text-slate-700"}`;
   return (
-    <section className={`relative z-10 rounded-2xl border p-3 sm:p-4 ${panel}`} aria-label="What to buy now" lang={lang}>
+    <section className={`relative z-10 rounded-2xl border p-3 sm:p-4 ${panel}`} aria-label="What to buy now">
       {/* 1. What this is + alerts */}
       <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className={`m-0 text-lg font-extrabold ${dark ? "text-white" : "text-slate-950"}`}>{t.title}</h2>
-            <button type="button" onClick={() => setLang(lang === "en" ? "hi" : "en")} className={`min-h-[36px] rounded-md border px-3 py-0.5 text-xs font-semibold sm:min-h-0 ${dark ? "border-[#2d3342] text-slate-200" : "border-slate-300 text-slate-700"}`}>{t.lang}</button>
-          </div>
+          <h2 className={`m-0 text-lg font-extrabold ${dark ? "text-white" : "text-slate-950"}`}>{t.title}</h2>
           <p className={`m-0 mt-0.5 max-w-3xl text-xs ${soft}`}>{t.intro}</p>
         </div>
         <div className="flex flex-col items-start gap-1 lg:items-end">
@@ -634,7 +807,7 @@ export function AutoTradeSignals({ dark }: { dark: boolean }) {
       </div>
       {isLoading && <p className="m-0 mt-3 text-xs opacity-70">{t.loading}</p>}
       {/* 2. Warnings - only when they apply */}
-      {!dataOk && data?.dataStatus.message && <p className="m-0 mt-3 rounded-xl border border-rose-400 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700" role="alert">{lang === "hi" ? `${data.dataStatus.staleSymbols.join(" और ")} के भाव अपडेट नहीं हो रहे। अभी न खरीदें। अगर आपने खरीदा है, तो ब्रोकर पर अपना स्टॉप-लॉस ऑर्डर लगाए रखें।` : data.dataStatus.message}</p>}
+      {!dataOk && data?.dataStatus.message && <p className="m-0 mt-3 rounded-xl border border-rose-400 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700" role="alert">{data.dataStatus.message}</p>}
       {data?.eventToday && <p className="m-0 mt-3 rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">{t.eventBanner(data.eventToday.name, data.eventToday.at)}</p>}
       {/* 3. The answer: one line, then the exact order to place */}
       {status && <p className={`m-0 mt-3 rounded-xl px-4 py-3 text-base font-extrabold ${statusCls[status.tone as keyof typeof statusCls]}`} role="status">{status.text}</p>}
@@ -675,6 +848,7 @@ export function AutoTradeSignals({ dark }: { dark: boolean }) {
             </details>
           )}
           {data.record && data.record.losingStreak >= 3 && <p className="m-0 mt-2 rounded-lg bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-700">{t.streak(data.record.losingStreak, data.guide?.longestLosingRun ?? 12)}</p>}
+          <ReadyScannerSetups dark={dark} scannerSummary={scannerSummary} />
           {/* 4. Only for people who already bought today */}
           <TodayList t={t} rows={rows} dark={dark} liveKeys={new Set(strongOnes.map((s) => `${s.symbol}|${s.experiment}|${s.action === "BUY_CALL" ? "CE" : "PE"}`))} />
           {data.record && data.record.all.trades > 0 && (

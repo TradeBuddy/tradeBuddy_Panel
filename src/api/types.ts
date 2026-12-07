@@ -13,6 +13,8 @@ export interface OnboardingStateDto {
   onboardingStatus: OnboardingStatus;
   onboardingStep: OnboardingStep;
   upstoxConnectionStatus: BrokerConnectionStatus | "NOT_CONNECTED";
+  /** The central Upstox account is connected - live data without connecting your own. */
+  centralLiveData?: boolean;
   settingsCompleted: boolean;
   connectedAccount?: string | null;
   /** Subscriptions are enforced: a free trial or a plan is needed before the dashboard. */
@@ -200,6 +202,43 @@ export interface BrokerConnectionDto {
   status: BrokerConnectionStatus;
   connectedAt: string;
   tokenExpiresAt: string | null;
+}
+
+/** GET /connection/live-status - live market data comes from the central (admin) Upstox account. */
+export interface LiveDataStatusDto {
+  /** This user gets live market data right now. */
+  live: boolean;
+  /** CENTRAL = the admin's shared account, OWN = the user's own connection, null = none. */
+  source: "CENTRAL" | "OWN" | null;
+  central: {
+    connected: boolean;
+    /** Still on file but its token has expired - the admin must reconnect. */
+    expired: boolean;
+    /** Which central account (1-3) is supplying live data, null while none works. */
+    slot: number | null;
+    connectedAt: string | null;
+    tokenExpiresAt: string | null;
+  };
+}
+
+/** GET /connection/central - one of the three central Upstox accounts (failover 1 → 2 → 3). Admin only. */
+export interface CentralSlotDto {
+  slot: 1 | 2 | 3;
+  status: "CONNECTED" | "EXPIRED" | "DISCONNECTED" | "NOT_SET_UP";
+  /** Token on file and not past its expiry. */
+  usable: boolean;
+  /** The live feed is running on this account right now. */
+  active: boolean;
+  /** Skipped by the feed until then, after it kept failing on this account. */
+  coolingDownUntil: string | null;
+  connectedAt: string | null;
+  tokenExpiresAt: string | null;
+  /** Masked Upstox client code. */
+  upstoxAccount: string | null;
+  /** This account's own Upstox API app key, null = the server's app. */
+  apiKey: string | null;
+  lastFailureAt: string | null;
+  lastFailureReason: string | null;
 }
 
 /** Morning Upstox login over Telegram - GET/PUT /connection/upstox/auto-login. */
@@ -1139,6 +1178,19 @@ export interface EquitySetupDto {
   maxLoss: number | null;
   invalidation: string | null;
   keyRisks: string[];
+  /** 63-day return minus Nifty's, in percentage points (swing rules). */
+  relativeStrength?: number | null;
+  /** Estimated delivery round-trip charges for the sized position, in ₹. */
+  estimatedCharges?: number | null;
+  /** Swing-rule checks: market filter, uptrend structure, strength vs Nifty. ok null = unknown. */
+  checks?: EquitySetupCheckDto[];
+  /** Set when the latest session was a gap & go (gap 3%+ on 2.5x volume that held). */
+  gapAndGo?: { gapPercent: number; volumeMultiple: number; dayLow: number } | null;
+}
+export interface EquitySetupCheckDto {
+  rule: string;
+  ok: boolean | null;
+  detail: string;
 }
 export type OutcomeSession = "OPEN" | "MORNING" | "MIDDAY" | "CLOSE" | "OFF";
 export type OutcomeVerdict = "OPEN" | "NEAR_PEAK" | "PROFIT" | "GAVE_BACK" | "WAS_UP" | "LOSS" | "NO_FINAL";

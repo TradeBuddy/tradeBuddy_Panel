@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
 import { useGetFuturesMarketDataQuery, type ContractMonth, type FuturesQuoteDto, type FuturesSegment, type FuturesUnderlyingDto, type OIClassification } from "../../api/futuresApi";
 
@@ -108,7 +107,7 @@ export function FuturesMarketTable() {
 
   const code = (error as { code?: string } | undefined)?.code;
   if (code === "BROKER_NOT_CONNECTED") {
-    return <section className="card p-4 text-sm text-ink">Connect your Upstox account to see live futures prices. <Link to="/connection" className="font-semibold text-primary">Go to Connection</Link></section>;
+    return <section className="card p-4 text-sm text-ink">Live futures prices are unavailable right now. Please contact your admin.</section>;
   }
   if (error) return <section className="card p-4 text-sm text-loss">Couldn't load futures market data. {(error as { message?: string }).message ?? ""}</section>;
 

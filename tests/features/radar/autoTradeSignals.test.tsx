@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { AdvancedStrategies, AutoTradeSignals } from "../../../src/features/radar/AutoTradeSignals";
 
 const none = { trades: 0, winPct: null, net: 0, profitFactor: null };
@@ -27,7 +28,14 @@ vi.mock("../../../src/api/tradeAlertsApi", () => ({
   useCreateTelegramAlertLinkMutation: () => [createLink, { isLoading: false, data: undefined }],
 }));
 const refetch = vi.fn();
+const scannerMock = { data: undefined as unknown };
+const locksMock = { items: [] as unknown[] };
+vi.mock("../../../src/api/tradesApi", () => ({
+  LOCKED_LOOKUP_ARGS: { filter: "ALL", pageSize: 100 },
+  useGetLockedTradesQuery: () => ({ data: { items: locksMock.items } }),
+}));
 vi.mock("../../../src/api/radarApi", () => ({
+  useGetRadarTopOpportunitiesQuery: () => ({ data: scannerMock.data, isLoading: false, isError: false }),
   useGetAutoSignalsQuery: () => state.error ? { isLoading: false, isError: true, error: { status: state.error }, data: undefined, refetch } : ({
     isLoading: false, isError: false, refetch,
     data: {
@@ -63,11 +71,13 @@ vi.mock("../../../src/api/radarApi", () => ({
 
 beforeEach(() => {
   Object.assign(state, { telegram: null, radarSignalAlerts: false, exitMinutesAgo: 5, dataOk: true, streak: 0, live: true, rowStillOk: false, event: false, conflict: false, expiryDay: false, error: null, heldCall: false, dip: false, sameBet: false, capital: 0 });
+  scannerMock.data = undefined;
+  locksMock.items = [];
   window.localStorage.clear();
   update.mockReset();
   createLink.mockReset();
 });
-const view = () => render(<AutoTradeSignals dark={false} />);
+const view = () => render(<MemoryRouter><AutoTradeSignals dark={false} /></MemoryRouter>);
 const status = () => screen.getByRole("status").textContent;
 
 describe("What to buy now - status line, most urgent first", () => {
@@ -151,22 +161,6 @@ describe("cards, money guidance and results", () => {
   });
 });
 
-describe("Hindi", () => {
-  it("switches the panel to Hindi and remembers it", () => {
-    state.exitMinutesAgo = 60;
-    view();
-    fireEvent.click(screen.getByText("हिंदी"));
-    expect(screen.getByText("अभी क्या खरीदें")).toBeTruthy();
-    expect(status()).toBe("अभी खरीदें: NIFTY 08 DEC 25850 PE - नीचे कार्ड देखें।");
-    expect(screen.getAllByText("खरीदें").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("स्टॉप-लॉस").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Buy at")).toBeNull();
-    expect(screen.getByText(/NIFTY आज के खुलने से -0.42% पर है/)).toBeTruthy();
-    expect(screen.getByText("अच्छा - खरीदें")).toBeTruthy();
-    expect(window.localStorage.getItem("radar-signal-lang")).toBe("hi");
-  });
-});
-
 describe("alerts", () => {
   it("one-tap Telegram when available; simple steps when not", async () => {
     createLink.mockReturnValue({ unwrap: () => Promise.resolve({ available: false, url: null, expiresAt: null, botUsername: "TradeBuddyBot" }) });
@@ -221,7 +215,7 @@ describe("more user-side fixes", () => {
     expect(screen.getByRole("alert").textContent).toBe("Your login has expired - log in again to see signals.");    cleanup();
     state.error = 403;
     view();
-    expect(screen.getByRole("alert").textContent).toMatch(/^Connect your own Upstox account/);
+    expect(screen.getByRole("alert").textContent).toMatch(/contact your admin/);
   });
   it("earlier days' signals with their result, the disclaimer, and plain reasons", () => {
     view();
@@ -252,12 +246,14 @@ describe("order prices a broker will accept", () => {
 });
 
 describe("next check wording", () => {
-  it("leads with the every-minute watch, in English and Hindi", () => {
+  it("leads with the every-minute watch", () => {
     Object.assign(state, { exitMinutesAgo: 60, live: false, rowStillOk: false });
     view();
     expect(status()).toBe("Nothing to buy right now. Checking every minute until 14:30.");
-    fireEvent.click(screen.getByText("हिंदी"));
-    expect(status()).toBe("अभी खरीदने को कुछ नहीं। 14:30 तक हर मिनट जाँच चल रही है।");
+  });
+  it("is English only - no language switch", () => {
+    view();
+    expect(screen.queryByText("हिंदी")).toBeNull();
   });
 });
 
@@ -313,3 +309,128 @@ describe("your own limit per trade (Preferences)", () => {
     expect(status()).toBe("Buy now: NIFTY 08 DEC 25850 PE - see the card below.");
   });
 });
+
+describe("Ready setups from Market Scanner", () => {
+  const legs = [
+    { action: "BUY", strike: 2220, optionType: "CE", instrumentKey: "L1", expiry: "2026-12-29", bid: 61.5, ask: 62, lotSize: 300 },
+    { action: "SELL", strike: 2340, optionType: "CE", instrumentKey: "L2", expiry: "2026-12-29", bid: 25.9, ask: 26.3, lotSize: 300 },
+  ];
+  const bullCall = { underlyingSymbol: "HINDUNILVR", strategy: "BULL_CALL_SPREAD", strategyLabel: "Bull Call Spread", status: "READY", recommendationState: "QUALIFIED", confidenceScore: 95, maxProfit: 18000, maxLoss: 8000, riskRewardRatio: 2.25, probabilityOfProfit: 36, expiry: "2026-12-29T00:00:00Z", legs,
+    expectedEdge: { expectedValue: 2600, costs: 470, netEdge: 2130, risk: 8000, edgePerRisk: 0.27, forecastVol: 0.2, horizon: "Next 7 days" } };
+  const backspreadLegs = [
+    { action: "SELL", strike: 2220, optionType: "CE", instrumentKey: "B1", expiry: "2026-12-29", bid: 61.5, ask: 62, lotSize: 300 },
+    { action: "BUY", strike: 2260, optionType: "CE", instrumentKey: "B2", expiry: "2026-12-29", bid: 40, ask: 40.4, lotSize: 300 },
+    { action: "BUY", strike: 2260, optionType: "CE", instrumentKey: "B2", expiry: "2026-12-29", bid: 40, ask: 40.4, lotSize: 300 },
+  ];
+  const backspread = { ...bullCall, strategy: "CALL_BACKSPREAD", strategyLabel: "Call Backspread (1:2)", maxProfit: null, maxLoss: 16169, riskRewardRatio: null, probabilityOfProfit: 19, legs: backspreadLegs };
+  const holding = (over: object) => ({ id: "h1", underlyingSymbol: "HINDUNILVR", strategy: "BULL_CALL_SPREAD", legs, tradeState: "ENTERED", monitorStatus: "MONITORING", pnl: { value: -395, pnlNetExecutable: -544, kind: "ESTIMATED" }, ...over });
+
+  it("a buy card shows only what's needed to decide: legs, can make / can lose / chance, and the expected starting dip", () => {
+    const watchOnly = { ...bullCall, underlyingSymbol: "ADANIPORTS", status: "WATCH", recommendationState: "WATCH" };
+    scannerMock.data = { topOpportunities: [bullCall, watchOnly] };
+    view();
+    expect(screen.getByText("Ready setups")).toBeTruthy();
+    expect(screen.getByText("1 to buy")).toBeTruthy();
+    const card = screen.getByRole("article", { name: "HINDUNILVR Bull Call Spread" });
+    // Leads with what it is expected to make after the spread and charges.
+    expect(card.textContent).toContain("Expected profit, after all costs · next 7 days");
+    expect(card.textContent).toContain("+₹2,130");
+    expect(card.textContent).toContain("up to ₹18,000");
+    expect(card.textContent).toContain("up to ₹8,000");
+    expect(card.textContent).toContain("36%");
+    // ((62-61.5) + (26.3-25.9)) x 300 = 270
+    expect(card.textContent).toContain("Entry cost about ₹270: right after you buy, Holdings shows about −₹270 in grey. That is the bid/ask spread, not a loss");
+    expect(screen.getByRole("link", { name: "View HINDUNILVR details" }).getAttribute("href")).toBe("/opportunity/HINDUNILVR/BULL_CALL_SPREAD");
+    expect(screen.queryByText("ADANIPORTS")).toBeNull();
+    // The explanation lives once, for the whole section.
+    expect(screen.getAllByText("Why does it show a loss right after I buy?")).toHaveLength(1);
+  });
+
+  it("shows only setups expected to make money after costs - the rest are hidden, and counted", () => {
+    const noEdge = { ...bullCall, underlyingSymbol: "TCS", expectedEdge: { ...bullCall.expectedEdge, netEdge: -150 } };
+    const unknown = { ...bullCall, underlyingSymbol: "INFY", expectedEdge: null };
+    scannerMock.data = { topOpportunities: [bullCall, noEdge, unknown] };
+    view();
+    expect(screen.getByText("1 to buy")).toBeTruthy();
+    expect(screen.queryByText("TCS")).toBeNull();
+    expect(screen.queryByText("INFY")).toBeNull();
+    expect(screen.getByText("2 other Ready setups are hidden - not expected to make money after costs.")).toBeTruthy();
+  });
+
+  it("with nothing expected to make money after costs, it says so", () => {
+    scannerMock.data = { topOpportunities: [{ ...bullCall, expectedEdge: { ...bullCall.expectedEdge, netEdge: -10 } }] };
+    view();
+    expect(screen.getByText("0 to buy")).toBeTruthy();
+    expect(screen.getByText(/No setup is expected to make money after costs right now/)).toBeTruthy();
+  });
+
+  it("Chance is over the same hold as the expected profit when the radar sends it - labelled either way", () => {
+    const withHold = { ...bullCall, holdingOutlook: { model: "SWING", label: "Next 7 days", holdMinutes: 0, expectedMove: null, probabilityOfProfit: 47.5, pnlAtMove: null, costToExit: 0 } };
+    scannerMock.data = { topOpportunities: [withHold, { ...bullCall, underlyingSymbol: "TCS" }] };
+    view();
+    const held = screen.getByRole("article", { name: "HINDUNILVR Bull Call Spread" });
+    expect(held.textContent).toContain("Chance · next 7 days");
+    expect(held.textContent).toContain("48%");
+    const toExpiry = screen.getByRole("article", { name: "TCS Bull Call Spread" });
+    expect(toExpiry.textContent).toContain("Chance · to expiry");
+    expect(toExpiry.textContent).toContain("36%");
+  });
+
+  it("identical legs are merged: a 1:2 backspread reads BUY 2× 2260 CE", () => {
+    scannerMock.data = { topOpportunities: [backspread] };
+    view();
+    const card = screen.getByRole("article", { name: "HINDUNILVR Call Backspread (1:2)" });
+    expect(screen.getByText("BUY 2× 2260 CE")).toBeTruthy();
+    expect(screen.getByText("SELL 2220 CE")).toBeTruthy();
+    expect(card.textContent).toContain("No cap");
+  });
+
+  it("a setup you already hold is one line under 'Already yours', not a second buy card", () => {
+    scannerMock.data = { topOpportunities: [bullCall, backspread] };
+    locksMock.items = [holding({})];
+    view();
+    expect(screen.queryByRole("article", { name: "HINDUNILVR Bull Call Spread" })).toBeNull();
+    const row = screen.getByRole("link", { name: /HINDUNILVR · Bull Call Spread/ });
+    expect(row.getAttribute("href")).toBe("/trades/h1");
+    expect(row.textContent).toContain("If you close now −₹544");
+    // No lock-time quotes to size the entry cost: shown as it is, not explained away.
+    expect(row.textContent).not.toContain("entry cost");
+    expect(screen.getByText("Already yours (1)")).toBeTruthy();
+    // The other setup on the same stock is still offered, flagged as adding to the same bet.
+    const other = screen.getByRole("article", { name: "HINDUNILVR Call Backspread (1:2)" });
+    expect(other.textContent).toContain("You already hold a position on HINDUNILVR - this adds to the same bet.");
+  });
+
+  it("shows one setup per stock - the most expected profit per rupee at risk - and marks the best pick", () => {
+    const riskier = { ...backspread, expectedEdge: { ...bullCall.expectedEdge, netEdge: 2500, risk: 16169, edgePerRisk: 0.155 } };
+    const tcs = { ...bullCall, underlyingSymbol: "TCS", expectedEdge: { ...bullCall.expectedEdge, netEdge: 900, edgePerRisk: 0.11 } };
+    scannerMock.data = { topOpportunities: [riskier, tcs, bullCall] };
+    view();
+    // The backspread expects more in rupees but risks twice as much: the spread is the better signal on HINDUNILVR.
+    expect(screen.queryByRole("article", { name: "HINDUNILVR Call Backspread (1:2)" })).toBeNull();
+    const best = screen.getByRole("article", { name: "HINDUNILVR Bull Call Spread" });
+    expect(best.textContent).toContain("Best pick");
+    expect(best.textContent).toContain("best of 2 on HINDUNILVR");
+    const second = screen.getByRole("article", { name: "TCS Bull Call Spread" });
+    expect(second.textContent).not.toContain("Best pick");
+    expect(screen.getByText("2 to buy")).toBeTruthy();
+  });
+
+  it("a holding that has only paid its entry cost reads as the entry cost, not as a loss", () => {
+    scannerMock.data = { topOpportunities: [bullCall] };
+    // Spread at lock 270 + charges 40 = 310 to get in and out; closing now gives -₹280 - the market hasn't moved against it.
+    locksMock.items = [holding({ lots: 1, exitedLots: 0, snapshot: { legs }, pnl: { value: -130, pnlNetExecutable: -280, kind: "ESTIMATED", costs: { entrySpread: null, exitSpread: 240, charges: 40, total: 280 } } })];
+    view();
+    const row = screen.getByRole("link", { name: /HINDUNILVR · Bull Call Spread/ });
+    expect(row.textContent).toContain("If you close now −₹280 (entry cost, not a loss)");
+  });
+
+  it("when every Ready setup is already yours, it says there is nothing new to buy", () => {
+    scannerMock.data = { topOpportunities: [bullCall] };
+    locksMock.items = [holding({})];
+    view();
+    expect(screen.getByText("0 to buy")).toBeTruthy();
+    expect(screen.getByText("Nothing new to buy - the profitable setups below are already yours.")).toBeTruthy();
+  });
+});
+

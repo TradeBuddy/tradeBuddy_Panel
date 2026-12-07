@@ -29,7 +29,7 @@ import { useAppSelector } from "../app/hooks";
 import { useAppTheme } from "../features/theme/ThemeProvider";
 import { useSearchInstrumentsQuery } from "../api/instrumentApi";
 import { useGetAllMarketDataQuery } from "../api/marketApi";
-import { useGetConnectionStatusQuery, useLazyGetLoginUrlQuery } from "../api/connectionApi";
+import { useLiveData } from "../features/market/useLiveData";
 import { useGetOpportunityQuery, useGetPreferencesQuery } from "../api/opportunityApi";
 import type { ApiErrorShape } from "../api/baseApi";
 import { MARKET_INDICATORS, TRADABLE_INDICES } from "../constants/watchlist";
@@ -88,22 +88,9 @@ export function MarketWatchPage() {
     useGetOpportunityQuery(opportunitySymbol);
   const { data: marketData, isLoading: isMarketLoading } = useGetAllMarketDataQuery();
 
-  const { data: connectionStatus, error: connectionError } = useGetConnectionStatusQuery();
-  const [fetchLoginUrl, loginUrlState] = useLazyGetLoginUrlQuery();
-
-  const notConnected = (connectionError as ApiErrorShape | undefined)?.status === 404;
-  const tokenExpired = Boolean(
-    connectionStatus?.tokenExpiresAt && new Date(connectionStatus.tokenExpiresAt) <= new Date()
-  );
-  const needsReconnect =
-    notConnected || tokenExpired || (connectionStatus && connectionStatus.status !== "CONNECTED");
-
-  const handleConnect = async () => {
-    const result = await fetchLoginUrl();
-    if (result.data?.loginUrl) {
-      window.location.href = result.data.loginUrl;
-    }
-  };
+  // Live prices come from the central (admin) Upstox account - users have nothing to connect.
+  const liveData = useLiveData();
+  const needsReconnect = liveData.off;
 
   const { data: searchResults, isFetching: isSearching } = useSearchInstrumentsQuery(
     { symbol: searchTerm },
@@ -458,19 +445,11 @@ export function MarketWatchPage() {
               <div className="flex items-center gap-2.5 text-xs font-semibold">
                 <Link2 size={15} className={`shrink-0 ${dark ? "text-amber-400" : "text-amber-700"}`} aria-hidden />
                 <span>
-                  {notConnected
-                    ? "No broker connected — connect Upstox to stream live market prices."
-                    : "Your Upstox session has expired — showing cached close prices from the last live session."}
+                  {liveData.centralExpired
+                    ? "Live data is paused — showing cached close prices from the last live session. Please contact your admin."
+                    : "Live data is unavailable right now — please contact your admin."}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={handleConnect}
-                disabled={loginUrlState.isFetching}
-                className="cursor-pointer rounded-xl border-0 bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 transition hover:bg-amber-300 disabled:opacity-60"
-              >
-                {loginUrlState.isFetching ? "Preparing…" : "Connect Upstox"}
-              </button>
             </div>
           )}
 

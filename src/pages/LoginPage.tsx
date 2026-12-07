@@ -1,24 +1,25 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Loader2, ShieldCheck, TrendingUp } from "lucide-react";
 import { useLoginMutation, useRegisterMutation } from "../api/authApi";
 import { useAppDispatch } from "../app/hooks";
 import { credentialsReceived } from "../features/auth/authSlice";
 import type { ApiErrorShape } from "../api/baseApi";
+import { PRIVACY_PATH, TERMS_PATH } from "../features/legal/legal";
 import dashboardPreviewImg from "../assets/images/img.webp";
 
 const SLIDES = [
   {
     key: "workspace",
-    title: "See the market clearly. Act with conviction.",
+    title: "See the market clearly. Understand it deeply.",
     subtitle:
-      "Bring live market signals, watchlists, and your broker connection into one focused workspace.",
+      "Live market data, transparent analytics and watchlists in one focused research workspace. No broker account needed.",
   },
   {
     key: "execution",
-    title: "Built for focused, broker-connected trading.",
+    title: "Learn by research, not by risk.",
     subtitle:
-      "Monitor live market breadth, technical charts, and high-conviction setups from a single calm terminal.",
+      "Study market breadth, option chains and scored setups, then practise with paper trades before you ever risk real money.",
   },
 ] as const;
 
@@ -327,8 +328,15 @@ export function LoginPage() {
           {/* Subtle Bottom Note */}
           <div className="mx-auto mt-6 flex w-full max-w-[420px] flex-col items-center gap-2 border-0 border-t border-solid border-slate-200/80 pt-4 text-center dark:border-[#272c38]">
             <p className="m-0 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              By continuing, you agree to use TradeBuddy responsibly. Trading
-              involves risk.
+              By continuing, you agree to our{" "}
+              <Link to={TERMS_PATH} className="font-semibold text-[#2962ff] dark:text-blue-400">
+                Terms of Use
+              </Link>{" "}
+              and{" "}
+              <Link to={PRIVACY_PATH} className="font-semibold text-[#2962ff] dark:text-blue-400">
+                Privacy Policy
+              </Link>
+              .
             </p>
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
               <ShieldCheck
@@ -336,7 +344,7 @@ export function LoginPage() {
                 className="text-[#2962ff] dark:text-blue-400"
                 aria-hidden
               />
-              Built for focused, broker-connected trading.
+              For education and research only - not investment advice.
             </span>
           </div>
         </section>

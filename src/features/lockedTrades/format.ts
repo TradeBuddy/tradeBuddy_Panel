@@ -91,6 +91,74 @@ export const PNL_KIND_LABEL: Record<PnlKind, string> = {
   REALIZED: "Realized P&L",
 };
 
+/**
+ * The one P&L to lead with: what closing now at bid/ask, after charges, would give - the figure the exit rules
+ * (stop, target, runway) use. Older servers don't send it, so their headline figure stands in.
+ */
+export const rulesPnl = (trade: Pick<LockedTradeDto, "pnl">) =>
+  trade.pnl.pnlNetExecutable !== undefined ? trade.pnl.pnlNetExecutable : trade.pnl.value;
+
+/**
+ * What buying and selling straight back costs for one lot of these legs: the full bid/ask spread of each leg. A new
+ * position shows about this much below ₹0 before the market has moved at all. Null without a usable quote on a leg.
+ */
+export function startingSpreadCost(legs: Array<Pick<StrategyLegDto, "optionType" | "bid" | "ask" | "lotSize">>): number | null {
+  let total = 0;
+  for (const leg of legs) {
+    if (leg.optionType === "EQ") continue;
+    if (leg.bid === null || leg.ask === null || leg.ask < leg.bid) return null;
+    total += (leg.ask - leg.bid) * leg.lotSize;
+  }
+  return Math.round(total);
+}
+
+/**
+ * The cost of getting in and out of this position as it was locked: the spread at lock for the open lots, plus
+ * charges. Null when the lock recorded no usable quotes.
+ */
+export function entryCost(trade: Pick<LockedTradeDto, "pnl" | "snapshot" | "lots" | "exitedLots">): number | null {
+  const legs = trade.snapshot?.legs;
+  if (!legs?.length) return null;
+  const spread = startingSpreadCost(legs);
+  if (spread === null) return null;
+  const openLots = Math.max(0, trade.lots - trade.exitedLots);
+  return Math.round(spread * openLots + (trade.pnl.costs?.charges ?? 0));
+}
+
+/**
+ * A close-now minus no bigger than the cost of getting in and out: the market hasn't moved against the position,
+ * it is just a new trade that has paid its spread. Shown neutral, as the entry cost - not red, as a loss.
+ * (A 10% margin absorbs spreads that have widened a little since the lock.)
+ */
+export function onlyEntryCost(trade: Pick<LockedTradeDto, "pnl" | "snapshot" | "lots" | "exitedLots">, pnl: number | null = rulesPnl(trade)): boolean {
+  const cost = entryCost(trade);
+  return pnl !== null && cost !== null && cost > 0 && pnl < 0 && pnl >= -cost * 1.1;
+}
+
+/**
+ * How the market move becomes the close-now figure: the move at mid, minus the spread to cross on exit (and on
+ * entry, for an idea), minus charges. Null when there is nothing to explain (no costs sent, or they add up to ₹0).
+ */
+export function pnlBreakdown(trade: Pick<LockedTradeDto, "pnl">): Array<{ label: string; value: number }> | null {
+  const { value, pnlNetExecutable: net, costs } = trade.pnl;
+  if (value === null || net === null || net === undefined || !costs || Math.abs(value - net) < 1) return null;
+  const parts = [
+    { label: "Market move", value },
+    ...(costs.entrySpread ? [{ label: "Entry spread", value: -costs.entrySpread }] : []),
+    ...(costs.exitSpread ? [{ label: "Exit spread", value: -costs.exitSpread }] : []),
+    ...(costs.charges ? [{ label: "Charges", value: -costs.charges }] : []),
+  ];
+  return parts.length > 1 ? parts : null;
+}
+
+/**
+ * The monitor's "all quiet" line carries its own P&L, taken at its last pass and on a different basis
+ * ("Estimated P&L -₹342 (…) - conditions unchanged"). Next to the card's own figure it reads as a contradiction,
+ * so that line drops the number; every other reason is shown as written.
+ */
+export const plainStatus = (reason: string) =>
+  /^[a-z ()-]*P&L\s.*\s-\sconditions unchanged$/i.test(reason) ? "Conditions unchanged since entry - holding to plan." : reason;
+
 export const SEVERITY_ORDER: AlertSeverity[] = ["INFO", "WARNING", "HIGH", "CRITICAL"];
 export const SEVERITY_CLASS: Record<AlertSeverity, string> = {
   INFO: "border-l-primary",

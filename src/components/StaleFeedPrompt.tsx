@@ -35,7 +35,11 @@ export function useStaleFeed(): { stale: boolean; lastPriceAgoMs: number | null 
   return { stale, lastPriceAgoMs };
 }
 
-export function StaleFeedPrompt({ onReconnect, reconnecting, reconnectFailed }: { onReconnect: () => void; reconnecting: boolean; reconnectFailed: boolean }) {
+/**
+ * Live data runs on the central (admin) Upstox account, so a trader can't fix a stale feed by reconnecting - this just
+ * says so. Pass onReconnect only where the viewer owns that account (the admin console).
+ */
+export function StaleFeedPrompt({ onReconnect, reconnecting = false, reconnectFailed = false }: { onReconnect?: () => void; reconnecting?: boolean; reconnectFailed?: boolean } = {}) {
   const { stale, lastPriceAgoMs } = useStaleFeed();
   const staleSince = useRef<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -74,10 +78,14 @@ export function StaleFeedPrompt({ onReconnect, reconnecting, reconnectFailed }: 
       width={440}
       footer={
         <>
-          <button type="button" className="btn-secondary text-2xs" onClick={snooze} disabled={reconnecting}>Not now</button>
-          <button type="button" className="btn-primary px-4 py-1.5 text-xs" onClick={onReconnect} disabled={reconnecting}>
-            {reconnecting ? "Preparing…" : "Reconnect Upstox"}
+          <button type="button" className={onReconnect ? "btn-secondary text-2xs" : "btn-primary px-4 py-1.5 text-xs"} onClick={snooze} disabled={reconnecting}>
+            {onReconnect ? "Not now" : "OK"}
           </button>
+          {onReconnect && (
+            <button type="button" className="btn-primary px-4 py-1.5 text-xs" onClick={onReconnect} disabled={reconnecting}>
+              {reconnecting ? "Preparing…" : "Reconnect Upstox"}
+            </button>
+          )}
         </>
       }
     >
@@ -85,7 +93,11 @@ export function StaleFeedPrompt({ onReconnect, reconnecting, reconnectFailed }: 
         <WifiOff size={20} className="shrink-0 text-warn" aria-hidden />
         <div className="grid gap-1.5">
           <p>Prices, P&amp;L and Radar signals on screen may be out of date, and buying is paused until live data returns.</p>
-          <p>Reconnecting your Upstox account usually fixes it. If it keeps happening, Upstox may be having trouble - check again in a few minutes.</p>
+          <p>
+            {onReconnect
+              ? "Reconnecting the central Upstox account usually fixes it. If it keeps happening, Upstox may be having trouble - check again in a few minutes."
+              : "If it keeps happening, please contact your admin - prices resume on their own once the feed is back."}
+          </p>
           {reconnectFailed && <p className="text-loss" role="alert">Couldn't start the reconnection. Please try again.</p>}
         </div>
       </div>

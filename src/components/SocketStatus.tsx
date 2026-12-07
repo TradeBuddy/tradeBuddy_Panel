@@ -13,7 +13,7 @@ export function diagnose(market: SocketDiag, radar: SocketDiag, sessionOpen: boo
       : `Market socket dropped (close code ${market.lastClose.code}) - reconnecting.`;
   }
   if (market.state !== "open") return "Market socket is still connecting.";
-  if (market.entitled === false) return "Connected, but the server says your Upstox connection isn't usable - reconnect Upstox on the Connection page.";
+  if (market.entitled === false) return "Connected, but the server says live data is off - the central Upstox account (Admin dashboard) needs to be connected.";
   if (!sessionOpen) return "Market is closed - no ticks are expected.";
   if (market.ticksReceived === 0) return "Connected and entitled, but the server has sent no prices at all - its Upstox feed isn't streaming (server-side: restart it / check its Upstox feed logs).";
   if (market.lastTickAt && Date.now() - market.lastTickAt > 20_000) return "Prices were arriving but stopped - the server's Upstox feed stalled (server-side).";
@@ -50,7 +50,7 @@ export function SocketStatus({ placement = "down" }: { placement?: "up" | "down"
         : health.kind === "closed"
           ? ["locked", "Market closed", "Outside NSE hours (09:15-15:30 IST, Mon-Fri)"]
           : health.kind === "locked"
-            ? ["locked", "Connect Upstox for live data", "Live data needs your own Upstox connection"]
+            ? ["locked", "Live data offline", "The central Upstox account is offline - contact your admin"]
             : ["down", "Reconnecting…", "A live socket is down - retrying with backoff"];
 
   return (

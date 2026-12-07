@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import {
   useGetFundsQuery,
   useGetHoldingsQuery,
@@ -18,10 +17,7 @@ function pnlClass(value: number | null | undefined) {
 function NoBrokerConnection() {
   return (
     <div className="connection-empty">
-      <p>No broker connection found.</p>
-      <Link to="/connection" className="btn-primary" style={{ textDecoration: "none" }}>
-        Connect your broker
-      </Link>
+      <p>No broker account is linked to your profile. Please contact your admin.</p>
     </div>
   );
 }

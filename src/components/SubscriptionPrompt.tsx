@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useAppSelector } from "../app/hooks";
 import { Dialog } from "./Dialog";
 import { SUBSCRIPTION_REQUIRED_EVENT } from "../api/baseApi";
+import { isLegalPath } from "../features/legal/legal";
 
 /**
  * One app-wide prompt for a premium feature without a subscription - raised by any API answering 402
@@ -26,7 +27,7 @@ export function SubscriptionPrompt() {
 
   // Wait for risk acknowledgment first so popups never stack on first launch.
   const billingPage = ["/pricing", "/subscription", "/choose-plan", "/onboarding"].some((prefix) => pathname.startsWith(prefix));
-  if (!prompt || !riskAcknowledged || billingPage || dismissedOn === pathname) return null;
+  if (!prompt || !riskAcknowledged || billingPage || isLegalPath(pathname) || dismissedOn === pathname) return null;
   const close = () => {
     setDismissedOn(pathname);
     setPrompt(null);

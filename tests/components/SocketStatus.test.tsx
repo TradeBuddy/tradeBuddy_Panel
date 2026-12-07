@@ -45,9 +45,9 @@ describe("SocketStatus", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Market closed");
   });
 
-  it("connected but not entitled -> connect Upstox", () => {
+  it("connected but not entitled -> live data offline (contact admin)", () => {
     renderWith({ connected: true, entitled: false }, { connected: true });
-    expect(screen.getByRole("status")).toHaveTextContent(/Connect Upstox/);
+    expect(screen.getByRole("status")).toHaveTextContent(/Live data offline/);
   });
 
   it("either socket down -> reconnecting", () => {
@@ -70,7 +70,7 @@ describe("live diagnostics verdict", () => {
   it("names where live data stops", async () => {
     const { diagnose } = await import("../../src/components/SocketStatus");
     expect(diagnose({ ...base, state: "closed", opens: 0, lastClose: { code: 1006, reason: "", at: Date.now() } }, base, true)).toMatch(/Can't open the market socket/);
-    expect(diagnose({ ...base, entitled: false }, base, true)).toMatch(/reconnect Upstox/);
+    expect(diagnose({ ...base, entitled: false }, base, true)).toMatch(/central Upstox account/);
     expect(diagnose(base, base, true)).toMatch(/server has sent no prices at all/);
     expect(diagnose({ ...base, ticksReceived: 50, lastTickAt: Date.now() - 60_000 }, base, true)).toMatch(/stalled/);
     expect(diagnose({ ...base, ticksReceived: 50, lastTickAt: Date.now() }, base, true)).toBe("Everything is live.");

@@ -1,5 +1,5 @@
 import { baseApi } from "./baseApi";
-import type { BrokerConnectionDto, LoginUrlResponseDto, UpstoxAppStatusDto, UpstoxAutoLoginStatusDto } from "./types";
+import type { BrokerConnectionDto, CentralSlotDto, LiveDataStatusDto, LoginUrlResponseDto, UpstoxAppStatusDto, UpstoxAutoLoginStatusDto } from "./types";
 
 export const connectionApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -9,6 +9,30 @@ export const connectionApi = baseApi.injectEndpoints({
     getConnectionStatus: builder.query<BrokerConnectionDto, void>({
       query: () => "/connection/status",
       providesTags: ["Connection"],
+    }),
+    getLiveDataStatus: builder.query<LiveDataStatusDto, void>({
+      query: () => "/connection/live-status",
+      providesTags: ["Connection"],
+    }),
+    // The three central Upstox accounts (admin only).
+    getCentralAccounts: builder.query<CentralSlotDto[], void>({
+      query: () => "/connection/central",
+      providesTags: ["Connection"],
+    }),
+    getCentralLoginUrl: builder.query<LoginUrlResponseDto, number>({
+      query: (slot) => `/connection/central/${slot}/login-url`,
+    }),
+    disconnectCentralAccount: builder.mutation<CentralSlotDto[], number>({
+      query: (slot) => ({ url: `/connection/central/${slot}`, method: "DELETE" }),
+      invalidatesTags: ["Connection"],
+    }),
+    saveCentralApp: builder.mutation<CentralSlotDto[], { slot: number; apiKey: string; apiSecret: string }>({
+      query: ({ slot, ...body }) => ({ url: `/connection/central/${slot}/app`, method: "PUT", body }),
+      invalidatesTags: ["Connection"],
+    }),
+    removeCentralApp: builder.mutation<CentralSlotDto[], number>({
+      query: (slot) => ({ url: `/connection/central/${slot}/app`, method: "DELETE" }),
+      invalidatesTags: ["Connection"],
     }),
     disconnect: builder.mutation<null, void>({
       query: () => ({ url: "/connection", method: "DELETE" }),
@@ -48,6 +72,12 @@ export const connectionApi = baseApi.injectEndpoints({
 export const {
   useLazyGetLoginUrlQuery,
   useGetConnectionStatusQuery,
+  useGetLiveDataStatusQuery,
+  useGetCentralAccountsQuery,
+  useLazyGetCentralLoginUrlQuery,
+  useDisconnectCentralAccountMutation,
+  useSaveCentralAppMutation,
+  useRemoveCentralAppMutation,
   useDisconnectMutation,
   useGetUpstoxAppQuery,
   useSaveUpstoxAppMutation,

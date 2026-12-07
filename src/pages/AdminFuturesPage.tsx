@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Activity, Cpu, History, Lock, Power, RotateCcw, ShieldAlert, SlidersHorizontal } from "lucide-react";
 import { Dialog } from "../components/Dialog";
+import { StrategyLifecycleCard } from "../components/futures/StrategyLifecycleCard";
 import {
   FUTURES_FEATURE_LABELS,
   useActivateEngineConfigVersionMutation,
@@ -656,6 +657,9 @@ export function AdminFuturesPage() {
 
         {/* ── FEATURE SWITCHES ────────────────────────────────────────────── */}
         <FlagsCard />
+
+        {/* ── STRATEGY LIFECYCLE: approval / suspension ─────────────────────── */}
+        <StrategyLifecycleCard />
 
         {/* ── BENTO 2-COLUMN BOTTOM ROW: CONFIG VERSIONS + AUDIT LOG ──────── */}
         <div className="admin-futures-workspace grid grid-cols-1 gap-5 xl:grid-cols-12">

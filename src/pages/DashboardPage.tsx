@@ -36,11 +36,10 @@ import type { MarketSnapshotDto, RankedOpportunityDto, ScoreBreakdownDto } from 
 import { ageLabel, isStaleIso } from "../utils/freshness";
 import { SubscriptionStatusCard } from "../components/SubscriptionStatusCard";
 import { SetupChecklistBanner } from "../components/SetupChecklistBanner";
-import { useGetConnectionStatusQuery } from "../api/connectionApi";
+import { useLiveData } from "../features/market/useLiveData";
 import { LOCKED_LOOKUP_ARGS, useGetLockedTradesQuery } from "../api/tradesApi";
 import { isHolding } from "../features/lockedTrades/holdings";
 import { lockTitle, needsAttention, recommendationMeta, signedMoney } from "../features/lockedTrades/format";
-import type { ApiErrorShape } from "../api/baseApi";
 import { withLiveBar } from "../utils/candles";
 import { computeChange } from "../utils/priceChange";
 import { TIMEFRAMES } from "../utils/timeframes";
@@ -1228,13 +1227,12 @@ export function DashboardPage() {
 
   const { data: marketData, isLoading: isMarketLoading } = useGetDashboardMarketDataQuery();
   const { data, isFetching } = useRadarSummary();
-  const { data: connectionStatus, error: connError, isLoading: isConnLoading } = useGetConnectionStatusQuery();
+  // Live data runs on the central (admin) Upstox account - users have nothing to connect themselves.
+  const liveData = useLiveData();
   const { data: lockedTrades } = useGetLockedTradesQuery(LOCKED_LOOKUP_ARGS);
 
-  const tokenExpired = Boolean(connectionStatus?.tokenExpiresAt && new Date(connectionStatus.tokenExpiresAt) <= new Date());
-  const connMissing = (connError as ApiErrorShape | undefined)?.status === 404;
-  const brokerHealthy = Boolean(connectionStatus && connectionStatus.status === "CONNECTED" && !tokenExpired && !connError);
-  const brokerNeedsAction = !isConnLoading && (!brokerHealthy || connMissing);
+  const tokenExpired = liveData.centralExpired;
+  const brokerNeedsAction = liveData.off;
 
   const openHoldings = useMemo(
     () => (lockedTrades?.items ?? []).filter((t) => isHolding(t)),
@@ -1449,7 +1447,7 @@ export function DashboardPage() {
             </div>
 
             <Link
-              to="/connection"
+              to="/market"
               className={`rounded-2xl border border-l-[3px] p-4 no-underline transition-colors ${
                 brokerNeedsAction
                   ? dark
@@ -1460,7 +1458,7 @@ export function DashboardPage() {
                     : "border-slate-300/90 border-l-emerald-500 bg-white hover:border-emerald-400 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08)]"
               }`}
             >
-              <span className={`text-xs font-semibold ${dark ? "text-slate-400" : "text-slate-600"}`}>Broker connection</span>
+              <span className={`text-xs font-semibold ${dark ? "text-slate-400" : "text-slate-600"}`}>Live market data</span>
               <div
                 className={`mt-1.5 flex items-center gap-2 text-lg font-extrabold ${
                   brokerNeedsAction
@@ -1473,10 +1471,10 @@ export function DashboardPage() {
                 }`}
               >
                 <Link2 size={17} aria-hidden />
-                {brokerNeedsAction ? (tokenExpired ? "Session expired" : "Needs attention") : "Upstox connected"}
+                {brokerNeedsAction ? (tokenExpired ? "Paused" : "Offline") : "Live"}
               </div>
               <span className={`mt-1 block text-xs ${dark ? "text-slate-400" : "text-slate-600"}`}>
-                {brokerNeedsAction ? "Reconnect to restore live prices →" : "Live ticks & quotes active"}
+                {brokerNeedsAction ? "Please contact your admin to reconnect it" : "Live ticks & quotes active"}
               </span>
             </Link>
 
@@ -1585,7 +1583,7 @@ export function DashboardPage() {
                 <span className={`text-xs font-bold ${dark ? "text-blue-400" : "text-blue-700"}`}>Recommended next action</span>
                 <h2 className={`m-0 mt-0.5 text-lg font-extrabold ${dark ? "text-white" : "text-slate-950"}`}>
                   {brokerNeedsAction
-                    ? "Your Upstox connection needs attention"
+                    ? "Live market data is paused"
                     : attentionTrades.length > 0
                       ? `You have ${attentionTrades.length} position${attentionTrades.length === 1 ? "" : "s"} needing review`
                       : actionableCount > 0
@@ -1596,7 +1594,7 @@ export function DashboardPage() {
                 </h2>
                 <p className={`m-0 mt-1 text-sm ${dark ? "text-slate-300" : "text-slate-600"}`}>
                   {brokerNeedsAction
-                    ? "Reconnect your broker session so live prices, option chain, and alerts stay up to date."
+                    ? "TradeBuddy's market data connection is offline. Please contact your admin - live prices, the option chain and alerts resume on their own once it's reconnected."
                     : attentionTrades.length > 0
                       ? "One or more open holdings hit a target, stop, or exit advisory — review the plan before acting."
                       : actionableCount > 0
@@ -1609,10 +1607,10 @@ export function DashboardPage() {
             <div className="flex flex-wrap items-center gap-2.5">
               {brokerNeedsAction ? (
                 <Link
-                  to="/connection"
+                  to="/calendar"
                   className="inline-flex items-center gap-2 rounded-xl bg-[#2962ff] px-4 py-2.5 text-sm font-extrabold text-white no-underline hover:bg-blue-700"
                 >
-                  Reconnect Upstox <ArrowRight size={15} aria-hidden />
+                  Check Calendar <ArrowRight size={15} aria-hidden />
                 </Link>
               ) : attentionTrades.length > 0 ? (
                 <Link

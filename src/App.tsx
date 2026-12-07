@@ -14,7 +14,6 @@ import { MarketWatchPage } from "./pages/MarketWatchPage";
 import { InstrumentDetailPage } from "./pages/InstrumentDetailPage";
 import { OptionChainPage } from "./pages/OptionChainPage";
 import { PortfolioPage } from "./pages/PortfolioPage";
-import { ConnectionPage } from "./pages/ConnectionPage";
 import { PreferencesPage } from "./pages/PreferencesPage";
 import { RadarPage } from "./pages/RadarPage";
 import { OpportunityDetailPage } from "./pages/OpportunityDetailPage";
@@ -38,7 +37,6 @@ import { AdminSignalsPage } from "./pages/AdminSignalsPage";
 import { AdminUserDetailPage } from "./pages/AdminUserDetailPage";
 import { OnboardingRouteGuard } from "./components/OnboardingRouteGuard";
 import { WelcomeOnboardingPage } from "./pages/onboarding/WelcomeOnboardingPage";
-import { UpstoxOnboardingPage } from "./pages/onboarding/UpstoxOnboardingPage";
 import { SettingsOnboardingPage } from "./pages/onboarding/SettingsOnboardingPage";
 import { OiChainProvider } from "./features/oiChain/OiChainProvider";
 import { PricingPage } from "./pages/PricingPage";
@@ -61,6 +59,9 @@ import { getToken } from "./api/baseApi";
 import { isAdminPath, useIsAdmin } from "./features/auth/adminSession";
 import { ThemeProvider } from "./features/theme/ThemeProvider";
 import { SetupCompletionPrompt } from "./components/SetupCompletionPrompt";
+import { LiveDataOfflinePrompt } from "./components/ContactAdminNotice";
+import { PrivacyPage, TermsPage } from "./pages/legal/LegalPages";
+import { isLegalPath, PRIVACY_PATH, TERMS_PATH } from "./features/legal/legal";
 
 /** The trader app's live connections - one each for the app's lifetime. Admin accounts don't open them. */
 function TraderRuntime(): null {
@@ -78,6 +79,8 @@ function TraderRuntime(): null {
 function RoleScope({ isAdmin, children }: { isAdmin: boolean; children: ReactElement }): ReactElement {
   const { pathname } = useLocation();
   const isAuthenticated = Boolean(getToken());
+  // Terms of Use and Privacy Policy are public - readable by anyone, any role.
+  if (isLegalPath(pathname)) return children;
   if (isAdmin && !isAdminPath(pathname) && pathname !== "/login") return <Navigate to="/admin" replace />;
   if (isAuthenticated && !isAdmin && isAdminPath(pathname)) return <Navigate to="/" replace />;
   return children;
@@ -86,7 +89,7 @@ function RoleScope({ isAdmin, children }: { isAdmin: boolean; children: ReactEle
 /** Authentication and onboarding screens must not inherit the desktop app chrome. */
 function RouteChrome({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const bareRoute = pathname === "/login" || pathname.startsWith("/onboarding/");
+  const bareRoute = pathname === "/login" || pathname.startsWith("/onboarding/") || isLegalPath(pathname);
   return <div className={bareRoute ? "route-chrome-bare" : undefined}>{children}</div>;
 }
 
@@ -115,12 +118,15 @@ export default function App() {
             {/* Locked trades that need the user - shown on every page. */}
             {!isAdmin && <AttentionBar />}
             {!isAdmin && <SetupCompletionPrompt />}
+            {!isAdmin && <LiveDataOfflinePrompt />}
             <div className="app-content-scroll">
               <RoleScope isAdmin={isAdmin}>
               <Routes>
               <Route path="/login" element={getToken() ? <Navigate to="/onboarding/welcome" replace /> : <LoginPage />} />
               {/* Pricing is open signed out too; billing stays reachable after a subscription ends. */}
               <Route path="/pricing" element={<PricingPage />} />
+              <Route path={TERMS_PATH} element={<TermsPage />} />
+              <Route path={PRIVACY_PATH} element={<PrivacyPage />} />
               <Route path="/subscription" element={<ProtectedRoute><MySubscriptionPage /></ProtectedRoute>} />
               {/* No trial or plan while subscriptions are enforced: the dashboard and premium pages send users here. */}
               <Route path="/choose-plan" element={<ProtectedRoute><ChoosePlanPage /></ProtectedRoute>} />
@@ -196,14 +202,8 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
-              <Route
-                path="/connection"
-                element={
-                  <ProtectedRoute>
-                    <ConnectionPage />
-                  </ProtectedRoute>
-                }
-              />
+              {/* Users have no Upstox setup - live data comes from the central (admin) account. */}
+              <Route path="/connection" element={<Navigate to="/" replace />} />
               <Route
                 path="/preferences"
                 element={
@@ -214,7 +214,7 @@ export default function App() {
               />
               <Route path="/onboarding/welcome" element={<ProtectedRoute><OnboardingRouteGuard><WelcomeOnboardingPage /></OnboardingRouteGuard></ProtectedRoute>} />
               <Route path="/onboarding/subscription" element={<ProtectedRoute><OnboardingRouteGuard><OnboardingPlanPage /></OnboardingRouteGuard></ProtectedRoute>} />
-              <Route path="/onboarding/upstox" element={<ProtectedRoute><OnboardingRouteGuard><UpstoxOnboardingPage /></OnboardingRouteGuard></ProtectedRoute>} />
+              <Route path="/onboarding/upstox" element={<Navigate to="/onboarding/settings" replace />} />
               <Route path="/onboarding/settings" element={<ProtectedRoute><OnboardingRouteGuard><SettingsOnboardingPage /></OnboardingRouteGuard></ProtectedRoute>} />
               <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

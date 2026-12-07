@@ -475,6 +475,29 @@ export interface BacktestRunDto {
   };
 }
 export interface HistoryJobDto { running: boolean; years: number | null; startedAt: string | null; finishedAt: string | null; done: number; total: number; current: string | null; candlesStored: number; failedChunks: number; error: string | null }
+export type StrategyLifecycleState = "RESEARCH" | "BACKTESTING" | "HISTORICAL_PASSED" | "PAPER_TESTING" | "VALIDATED" | "ACTIVE" | "SUSPENDED" | "FAILED";
+/** One strategy version x style x side (GET /futures/lifecycle, admin only). */
+export interface StrategyLifecycleRowDto {
+  profile: "INTRADAY" | "SWING" | "POSITIONAL";
+  strategyId: string;
+  strategyName: string;
+  strategyVersion: number;
+  side: "BUY" | "SELL";
+  enabled: boolean;
+  state: StrategyLifecycleState;
+  reason: string;
+  paperEligible: boolean;
+  recommendable: boolean;
+  validationStatus: string | null;
+  validatedAt: string | null;
+  validationAgeDays: number | null;
+  validationStale: boolean;
+  historicalTrades: number;
+  forward: { completed: number; required: number };
+  promotion: { toState: string; actor: string; at: string } | null;
+}
+export interface StrategyLifecyclesDto { rows: StrategyLifecycleRowDto[]; counts: Partial<Record<StrategyLifecycleState, number>>; requireApproval: boolean }
+
 export interface HistoryCoverageDto {
   intervals: Array<{ interval: "15minute" | "1hour" | "day" | "week"; symbols: number; first: string | null; allFrom: string | null; last: string | null; candles: number }>;
   symbols: number;
@@ -579,6 +602,11 @@ export const futuresApi = baseApi.injectEndpoints({
     }),
     getFuturesEvidence: builder.query<FuturesEvidenceDto, void>({ query: () => "/futures/evidence", providesTags: ["FuturesBacktest"] }),
     refreshFuturesEvidence: builder.mutation<{ started: boolean }, void>({ query: () => ({ url: "/futures/evidence/refresh", method: "POST" }), invalidatesTags: ["FuturesBacktest"] }),
+    getFuturesLifecycle: builder.query<StrategyLifecyclesDto, void>({ query: () => "/futures/lifecycle", providesTags: ["FuturesBacktest"] }),
+    promoteFuturesStrategy: builder.mutation<StrategyLifecycleRowDto, { profile: string; strategyId: string; side: "BUY" | "SELL"; toState: "ACTIVE" | "SUSPENDED"; reason: string }>({
+      query: (body) => ({ url: "/futures/lifecycle/promote", method: "POST", body }),
+      invalidatesTags: ["FuturesBacktest"],
+    }),
     getFuturesSignals: builder.query<SignalListDto, SignalFiltersDto & { page?: number; pageSize?: number; sort?: string }>({ query: (args) => `/futures/signals${qs(args)}` }),
     getFuturesSignal: builder.query<SignalDetailDto, string>({ query: (id) => `/futures/signals/${encodeURIComponent(id)}` }),
     getFuturesSignalAnalytics: builder.query<SignalAnalyticsDto, SignalFiltersDto>({ query: (args) => `/futures/signals/analytics${qs(args)}` }),
@@ -659,6 +687,8 @@ export const {
   useGetFuturesRadarQuery,
   useGetFuturesEvidenceQuery,
   useRefreshFuturesEvidenceMutation,
+  useGetFuturesLifecycleQuery,
+  usePromoteFuturesStrategyMutation,
   useGetFuturesRolloverQuery,
   useGetFuturesSignalsQuery,
   useGetFuturesSignalQuery,

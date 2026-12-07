@@ -29,14 +29,19 @@ import {
   PNL_KIND_LABEL,
   SEVERITY_PILL,
   dateTime,
+  entryCost,
+  onlyEntryCost,
   displayStatusOf,
   label,
   legText,
   lockTitle,
   money,
   percentChange,
+  plainStatus,
+  pnlBreakdown,
   price,
   recommendationMeta,
+  rulesPnl,
   signedMoney,
   timeAgo,
   timeToExpiry,
@@ -80,13 +85,17 @@ function HoldingBentoCard({ trade, onExit }: { trade: LockedTradeDto; onExit: (t
   const targetTotal = trade.effectiveRules?.targetPnl ?? (trade.exitPlan?.targetPnl !== undefined && trade.exitPlan?.targetPnl !== null ? trade.exitPlan.targetPnl * openLots : null);
   const stopTotal = trade.effectiveRules?.stopPnl ?? (trade.exitPlan?.stopPnl !== undefined && trade.exitPlan?.stopPnl !== null ? trade.exitPlan.stopPnl * openLots : null);
 
-  const pnlVal = trade.pnl.value;
-  const pnlLabel =
-    trade.pnl.kind && PNL_KIND_LABEL[trade.pnl.kind]
-      ? `${PNL_KIND_LABEL[trade.pnl.kind]}${trade.pnl.atClose ? " · at last close" : ""}`
-      : trade.pnl.atClose
-        ? "Estimated P&L · at last close"
-        : "Estimated P&L";
+  // One P&L leads: what closing now would give (bid/ask, after charges) - the figure the stop, target and runway use.
+  // The market move and the costs that turn it into that figure sit under it, so the numbers add up instead of competing.
+  const pnlVal = rulesPnl(trade);
+  const breakdown = pnlBreakdown(trade);
+  // A new position's minus that is only its spread and charges - the market hasn't moved against it. Shown grey as
+  // the entry cost, so buying a profitable setup doesn't read as "losing money" from the first second.
+  const entryOnly = onlyEntryCost(trade, pnlVal);
+  const startCost = entryCost(trade);
+  const closeNowBasis = trade.pnl.pnlNetExecutable !== undefined && trade.pnl.pnlNetExecutable !== null;
+  const kindLabel = trade.pnl.kind && PNL_KIND_LABEL[trade.pnl.kind] ? PNL_KIND_LABEL[trade.pnl.kind] : "Estimated P&L";
+  const pnlLabel = `${closeNowBasis ? "If you close now" : kindLabel}${trade.pnl.atClose ? " · at last close" : ""}`;
 
   const expiryLeft = timeToExpiry(trade.nearestExpiry);
   const expirySoon = current && trade.nearestExpiry ? current.hoursToExpiry <= 48 : false;
@@ -100,6 +109,34 @@ function HoldingBentoCard({ trade, onExit }: { trade: LockedTradeDto; onExit: (t
         : tone === "warn"
           ? "bg-amber-500"
           : "bg-blue-500";
+
+  // Where it stands against its own plan - a position is judged by its stop and target, not by being below ₹0.
+  const planProgress = (() => {
+    if (pnlVal === null) return null;
+    if (entryOnly) return { text: "Just the entry cost so far - the market hasn't moved against you. It turns red only if it does.", tone: "text-slate-500 dark:text-slate-400" };
+    if (pnlVal < 0 && stopTotal !== null && stopTotal < 0) {
+      const pct = Math.round((pnlVal / stopTotal) * 100);
+      return pct < 25
+        ? { text: `${pct}% of the way to the stop-loss - an early, small move; the plan holds until the stop or target.`, tone: "text-slate-500 dark:text-slate-400" }
+        : { text: `${pct}% of the way to the stop-loss.`, tone: pct >= 75 ? "text-rose-600 dark:text-rose-400" : "text-amber-700 dark:text-amber-400" };
+    }
+    if (pnlVal > 0 && targetTotal !== null && targetTotal > 0) {
+      return { text: `${Math.round((pnlVal / targetTotal) * 100)}% of the way to the target.`, tone: "text-emerald-700 dark:text-emerald-400" };
+    }
+    return null;
+  })();
+
+  // The promise it was bought on, and how far into its holding period it is - so ten minutes in, a small minus is read
+  // against "expected +₹X over N days", not against ₹0.
+  const boughtEdge = snap?.expectedEdge && snap.expectedEdge.netEdge > 0 ? snap.expectedEdge.netEdge * openLots : null;
+  const heldSince = trade.enteredAt ?? trade.lockedAt;
+  const heldMs = heldSince ? Date.now() - new Date(heldSince).getTime() : null;
+  const planEndMs = trade.exitPlan?.timeStopAt ? new Date(trade.exitPlan.timeStopAt).getTime() : null;
+  const planEnd = planEndMs !== null && Number.isFinite(planEndMs)
+    ? new Date(planEndMs).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })
+    : null;
+  const heldShare = heldMs !== null && planEndMs !== null && heldSince ? Math.max(0, Math.min(1, heldMs / (planEndMs - new Date(heldSince).getTime()))) : null;
+  const heldFor = heldMs === null ? null : heldMs < 3_600_000 ? `${Math.max(1, Math.round(heldMs / 60_000))} min` : heldMs < 86_400_000 ? `${Math.round(heldMs / 3_600_000)} h` : `${Math.round(heldMs / 86_400_000)} days`;
 
   // Payoff runway progress from stopTotal -> targetTotal
   let markerPct: number | null = null;
@@ -173,16 +210,18 @@ function HoldingBentoCard({ trade, onExit }: { trade: LockedTradeDto; onExit: (t
             <strong
               className={`mt-0.5 block text-lg font-extrabold tracking-tight tabular-nums ${pnlVal === null
                   ? "text-slate-400"
-                  : pnlVal >= 0
+                  : entryOnly
+                    ? "text-slate-500 dark:text-slate-300"
+                    : pnlVal >= 0
                     ? "text-emerald-600 dark:text-emerald-400"
                     : "text-rose-600 dark:text-rose-400"
                 }`}
             >
               {pnlVal === null ? "—" : signedMoney(pnlVal)}
             </strong>
-            {trade.pnl.pnlNetExecutable !== null && trade.pnl.pnlNetExecutable !== undefined && (
-              <span className="block text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
-                After spread &amp; charges: {signedMoney(trade.pnl.pnlNetExecutable)}
+            {closeNowBasis && (
+              <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                {entryOnly ? `entry cost${startCost ? ` (~${money(startCost)})` : ""} · not a loss` : "after spread & charges"}
               </span>
             )}
           </div>
@@ -212,8 +251,52 @@ function HoldingBentoCard({ trade, onExit }: { trade: LockedTradeDto; onExit: (t
                 : "border-slate-200/85 bg-slate-50/75 text-slate-700 dark:border-[#272c38] dark:bg-[#12151c] dark:text-slate-300"
             }`}
         >
-          {current?.reasons?.[0] ?? (rec ? `${rec.label} · tracking live stops & target.` : "Monitoring open position against fills.")}
+          {current?.reasons?.[0] ? plainStatus(current.reasons[0]) : rec ? `${rec.label} · tracking live stops & target.` : "Monitoring open position against fills."}
         </div>
+
+        {breakdown && (
+          <div
+            aria-label="How the P&L adds up"
+            className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] tabular-nums text-slate-500 dark:text-slate-400"
+          >
+            {breakdown.map((part, i) => (
+              <span key={part.label} className="inline-flex items-center gap-1">
+                {i > 0 && <span aria-hidden className="text-slate-300 dark:text-slate-600">{part.value < 0 ? "−" : "+"}</span>}
+                <span>{part.label}</span>
+                <strong className={`font-bold ${i === 0 ? (part.value >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400") : "text-slate-700 dark:text-slate-300"}`}>
+                  {i === 0 ? signedMoney(part.value) : money(Math.abs(part.value))}
+                </strong>
+              </span>
+            ))}
+            <span aria-hidden className="text-slate-300 dark:text-slate-600">=</span>
+            <strong className={`font-bold ${entryOnly ? "text-slate-600 dark:text-slate-300" : (pnlVal ?? 0) >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>{signedMoney(pnlVal)}</strong>
+            {/* Most of the minus is spread and charges, not the market - say so, so it isn't read as the setup failing. */}
+            {!entryOnly && (pnlVal ?? 0) < 0 && (breakdown[0].value - (pnlVal ?? 0)) >= Math.abs(breakdown[0].value) && (
+              <span className="basis-full">Most of this is the cost of getting in and out (spread &amp; charges), not the market moving against you - every new spread starts below ₹0.</span>
+            )}
+          </div>
+        )}
+
+        {(boughtEdge !== null || planEnd) && (
+          <div
+            aria-label="The plan you bought"
+            className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2 text-[11px] leading-snug text-emerald-950 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-100"
+          >
+            {boughtEdge !== null && (
+              <span className="block">
+                Bought for an expected <strong className="tabular-nums">+{money(boughtEdge)}</strong> after costs
+                {trade.exitPlan?.holding?.label ? ` over ${trade.exitPlan.holding.label.toLowerCase()}` : planEnd ? ` by ${planEnd}` : ""} - an average, not every trade.
+              </span>
+            )}
+            {heldFor && (
+              <span className="block text-emerald-900/75 dark:text-emerald-200/75">
+                Held {heldFor}
+                {heldShare !== null && planEnd ? ` of a plan that runs to ${planEnd} (${Math.round(heldShare * 100)}%)` : ""}. Judge it at its target, its stop-loss
+                {planEnd ? " or the plan's end" : ""} - not in the first minutes.
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Compact Risk-to-Target Runway Bar */}
         {(stopTotal !== null || targetTotal !== null) && (
@@ -231,6 +314,9 @@ function HoldingBentoCard({ trade, onExit }: { trade: LockedTradeDto; onExit: (t
                 />
               )}
             </div>
+            {planProgress && (
+              <span className={`text-[10.5px] font-semibold ${planProgress.tone}`}>{planProgress.text}</span>
+            )}
           </div>
         )}
 
@@ -436,7 +522,7 @@ export function HoldingsPage() {
 
   const attentionCount = useMemo(() => holdings.filter(isActionNeeded).length, [holdings]);
   const healthyCount = holdings.length - attentionCount;
-  const winnersCount = useMemo(() => holdings.filter((t) => (t.pnl.value ?? 0) > 0).length, [holdings]);
+  const winnersCount = useMemo(() => holdings.filter((t) => (rulesPnl(t) ?? 0) > 0).length, [holdings]);
   const verifiedCount = useMemo(() => holdings.filter((t) => t.verification === "BROKER_MATCHED").length, [holdings]);
   const totalOpenLots = useMemo(() => holdings.reduce((acc, t) => acc + Math.max(0, t.lots - t.exitedLots), 0), [holdings]);
 
@@ -445,14 +531,14 @@ export function HoldingsPage() {
     const filtered = holdings.filter((t) => {
       if (scope === "ATTENTION" && !isActionNeeded(t)) return false;
       if (scope === "HEALTHY" && isActionNeeded(t)) return false;
-      if (scope === "PROFIT" && (t.pnl.value ?? 0) <= 0) return false;
+      if (scope === "PROFIT" && (rulesPnl(t) ?? 0) <= 0) return false;
       if (q && !t.underlyingSymbol.toLowerCase().includes(q) && !t.strategy.toLowerCase().includes(q)) return false;
       return true;
     });
     if (sortMode === "urgency") return filtered;
     const copy = [...filtered];
-    if (sortMode === "pnl_asc") return copy.sort((a, b) => (a.pnl.value ?? 0) - (b.pnl.value ?? 0));
-    if (sortMode === "pnl_desc") return copy.sort((a, b) => (b.pnl.value ?? 0) - (a.pnl.value ?? 0));
+    if (sortMode === "pnl_asc") return copy.sort((a, b) => (rulesPnl(a) ?? 0) - (rulesPnl(b) ?? 0));
+    if (sortMode === "pnl_desc") return copy.sort((a, b) => (rulesPnl(b) ?? 0) - (rulesPnl(a) ?? 0));
     return copy.sort((a, b) => (a.current?.hoursToExpiry ?? 9999) - (b.current?.hoursToExpiry ?? 9999));
   }, [holdings, scope, sortMode, query]);
 
@@ -628,7 +714,9 @@ export function HoldingsPage() {
                       <strong
                         className={`text-2xl font-extrabold tracking-tight tabular-nums ${totals.pnl === null
                             ? "text-slate-400"
-                            : totals.pnl >= 0
+                            : totals.entryOnly
+                              ? "text-slate-600 dark:text-slate-300"
+                              : totals.pnl >= 0
                               ? "text-emerald-600 dark:text-emerald-400"
                               : "text-rose-600 dark:text-rose-400"
                           }`}
@@ -639,7 +727,7 @@ export function HoldingsPage() {
                         <path
                           d={totals.pnl !== null && totals.pnl >= 0 ? "M0,17 L14,13 L28,11 L42,6 L56,4" : "M0,6 L14,9 L28,13 L42,15 L56,18"}
                           fill="none"
-                          stroke={totals.pnl !== null && totals.pnl >= 0 ? "#10b981" : "#f43f5e"}
+                          stroke={totals.entryOnly ? "#94a3b8" : totals.pnl !== null && totals.pnl >= 0 ? "#10b981" : "#f43f5e"}
                           strokeWidth="1.8"
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -651,7 +739,9 @@ export function HoldingsPage() {
                         ? `${totals.unpriced} without fresh prices - not in the total`
                         : totals.atClose
                           ? "market closed - re-valued at the open"
-                          : "unrealized, at bid/ask"}
+                          : totals.entryOnly
+                            ? "entry cost (spread & charges) - the market hasn't moved against you"
+                            : "if closed now, after spread & charges"}
                     </span>
                   </div>
 

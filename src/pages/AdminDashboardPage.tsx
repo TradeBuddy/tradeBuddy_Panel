@@ -26,6 +26,7 @@ import { inrFromPaise, istDateTime } from "../api/subscriptionTypes";
 import { useAppSelector } from "../app/hooks";
 import { StatusPill, SUBSCRIPTION_LABEL, SUBSCRIPTION_TONE } from "../features/subscription/components";
 import { useAppTheme } from "../features/theme/ThemeProvider";
+import { CentralUpstoxCard } from "../features/admin/CentralUpstoxCard";
 
 const inr = (rupees: number) => `${rupees < 0 ? "−" : ""}₹${Math.abs(Math.round(rupees)).toLocaleString("en-IN")}`;
 
@@ -320,6 +321,9 @@ export function AdminDashboardPage() {
             </Link>
           </div>
         </header>
+
+        {/* ── CENTRAL UPSTOX ACCOUNT - live data for every user ─────────── */}
+        <CentralUpstoxCard dark={dark} surfaceClass={cardSurface} />
 
         {/* ── RECOMMENDED ATTENTION SPOTLIGHT ─────────────────────────── */}
         <section

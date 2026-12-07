@@ -3,9 +3,9 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useGetOnboardingStateQuery } from "../api/onboardingApi";
 import type { OnboardingStep } from "../api/types";
 
-const paths: Record<OnboardingStep, string> = { WELCOME: "/onboarding/welcome", SUBSCRIPTION: "/onboarding/subscription", UPSTOX_CONNECTION: "/onboarding/upstox", SETTINGS: "/onboarding/settings", COMPLETED: "/" };
+const paths: Record<OnboardingStep, string> = { WELCOME: "/onboarding/welcome", SUBSCRIPTION: "/onboarding/subscription", UPSTOX_CONNECTION: "/onboarding/settings", SETTINGS: "/onboarding/settings", COMPLETED: "/" };
 // Falls back to the Upstox step for any step this build does not know, instead of navigating to undefined.
-export const pathFor = (step: string): string => (paths as Record<string, string>)[step] ?? "/onboarding/upstox";
+export const pathFor = (step: string): string => (paths as Record<string, string>)[step] ?? "/onboarding/settings";
 export function OnboardingRouteGuard({ children, requireComplete = false }: { children: ReactElement; requireComplete?: boolean }) {
   const { pathname } = useLocation();
   const { data, isLoading, isError } = useGetOnboardingStateQuery();
