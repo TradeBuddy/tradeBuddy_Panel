@@ -138,6 +138,10 @@ const Affix = ({ prefix, suffix, children }: { prefix?: string; suffix?: string;
   </div>
 );
 
+/** "3, 1, 0" -> [3, 1, 0]: whole days, no repeats; blanks and anything else are dropped. */
+export const reminderDays = (text: string): number[] =>
+  [...new Set(text.split(",").map((part) => part.trim()).filter((part) => /^\d{1,2}$/.test(part)).map(Number))].slice(0, 5);
+
 function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange: (value: boolean) => void; label: string; hint?: string }) {
   return (
     <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-[#f8fafd] px-3.5 py-2.5 dark:border-[#272c38] dark:bg-[#12151c]">
@@ -1120,6 +1124,7 @@ function CouponForm({ plans, coupon = null, onClose }: { plans: AdminPlanDto[]; 
     perUserLimit: coupon ? (coupon.perUserLimit ? String(coupon.perUserLimit) : "") : "1",
     firstPurchaseOnly: coupon?.firstPurchaseOnly ?? false,
     stackable: coupon?.stackable ?? false,
+    showInCheckout: coupon?.showInCheckout ?? false,
     isActive: coupon?.isActive ?? true,
   }));
   const [error, setError] = useState<string | null>(null);
@@ -1145,6 +1150,7 @@ function CouponForm({ plans, coupon = null, onClose }: { plans: AdminPlanDto[]; 
         perUserLimit: wholeOrNull(form.perUserLimit, "Uses per customer"),
         firstPurchaseOnly: form.firstPurchaseOnly,
         stackable: form.stackable,
+        showInCheckout: form.showInCheckout,
         isActive: form.isActive,
       };
       if (!coupon) {
@@ -1237,6 +1243,12 @@ function CouponForm({ plans, coupon = null, onClose }: { plans: AdminPlanDto[]; 
               onChange={(v) => setForm({ ...form, stackable: v })}
               label="Combine with offers"
               hint="Can apply on top of an automatic offer."
+            />
+            <Switch
+              checked={form.showInCheckout}
+              onChange={(v) => setForm({ ...form, showInCheckout: v })}
+              label="Show in checkout"
+              hint="Listed for buyers to pick, with its conditions and savings - no code to type. Off = only people you give the code to."
             />
             <Switch
               checked={form.isActive}
@@ -1492,6 +1504,7 @@ function CouponsAndOffers() {
                         tags={[
                           coupon.firstPurchaseOnly && "First purchase",
                           coupon.stackable && "Stackable",
+                          coupon.showInCheckout && "Shown at checkout",
                           coupon.perUserLimit && `${coupon.perUserLimit} per user`,
                           coupon.minOrderPaise && `Min ${inrFromPaise(coupon.minOrderPaise)}`,
                         ]}
@@ -2082,7 +2095,7 @@ function SettingsForm({ settings }: { settings: SubscriptionSettingsDto }) {
     taxPercent: String(settings.taxBps / 100),
     taxLabel: settings.taxLabel,
     allowStacking: settings.allowStacking,
-    trialReminderDays: String(settings.trialReminderDays),
+    trialReminderDays: settings.trialReminderDays.join(", "),
     paidReminderDays: settings.paidReminderDays.join(", "),
     businessName: settings.businessName,
     businessGstin: settings.businessGstin ?? "",
@@ -2100,11 +2113,8 @@ function SettingsForm({ settings }: { settings: SubscriptionSettingsDto }) {
         taxBps,
         taxLabel: form.taxLabel,
         allowStacking: form.allowStacking,
-        trialReminderDays: Number(form.trialReminderDays),
-        paidReminderDays: form.paidReminderDays
-          .split(",")
-          .map((d) => Number(d.trim()))
-          .filter((d) => d > 0),
+        trialReminderDays: reminderDays(form.trialReminderDays),
+        paidReminderDays: reminderDays(form.paidReminderDays),
         businessName: form.businessName,
         businessGstin: form.businessGstin || null,
       }).unwrap();
@@ -2130,23 +2140,18 @@ function SettingsForm({ settings }: { settings: SubscriptionSettingsDto }) {
                 />
               </Affix>
             </Field>
-            <Field label="Ending reminder" hint="Days before the trial ends">
-              <Affix suffix="days">
-                <input
-                  className={INPUT_CLS}
-                  type="number"
-                  min={0}
-                  max={30}
-                  value={form.trialReminderDays}
-                  onChange={(e) => setForm({ ...form, trialReminderDays: e.target.value })}
-                />
-              </Affix>
+            <Field label="Ending reminders" hint="Days before the trial ends, comma-separated - 0 = on the expiry date. E.g. 3, 1, 0">
+              <input
+                className={INPUT_CLS}
+                value={form.trialReminderDays}
+                onChange={(e) => setForm({ ...form, trialReminderDays: e.target.value })}
+              />
             </Field>
           </div>
         </Panel>
         <Panel title="Renewal reminders" hint="Sent before a paid plan ends.">
           <div className="p-5">
-            <Field label="Remind on these days before expiry" hint="Comma-separated, e.g. 7, 3, 1">
+            <Field label="Remind on these days before expiry" hint="Comma-separated, 0 = on the expiry date. E.g. 7, 3, 1. Each reminder links straight to renewing the same plan.">
               <input
                 className={INPUT_CLS}
                 value={form.paidReminderDays}

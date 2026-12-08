@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
-import type { PaymentDto, PlansDto, QuoteDto, SubscriptionStatusDto } from "../../src/api/subscriptionTypes";
+import type { CheckoutCouponDto, CheckoutOffersDto, PaymentDto, PlansDto, QuoteDto, SubscriptionStatusDto } from "../../src/api/subscriptionTypes";
 
 const getQuote = vi.fn();
 const cancel = vi.fn();
@@ -12,6 +12,8 @@ const loadReceipt = vi.fn();
 const downloadReceiptPdf = vi.fn(() => Promise.resolve());
 let myPayments: PaymentDto[] = [];
 let mine: SubscriptionStatusDto | undefined;
+const offersAskedFor = vi.fn();
+let checkoutOffers: CheckoutOffersDto | undefined;
 const plans: PlansDto = {
   plans: [
     { id: "plan_trial", code: "TRIAL", name: "Free Trial", description: null, isTrial: true, durationDays: 7, basePaise: 0, planDiscountPaise: 0, subtotalPaise: 0, discountPercent: 0, features: ["Opportunity Radar (live signals)"], highlight: null },
@@ -29,6 +31,10 @@ vi.mock("../../src/api/subscriptionApi", () => ({
   useGetMySubscriptionQuery: () => ({ data: mine, isLoading: false, isError: false }),
   useStartTrialMutation: () => [vi.fn(), { isLoading: false }],
   useGetQuoteMutation: () => [getQuote, { isLoading: false }],
+  useGetCheckoutOffersQuery: (args: { planId: string }) => {
+    offersAskedFor(args);
+    return { data: checkoutOffers, isLoading: false, isError: false };
+  },
   useStartCheckoutMutation: () => [vi.fn()],
   useRetryCheckoutMutation: () => [vi.fn()],
   useVerifyCheckoutMutation: () => [vi.fn()],
@@ -47,7 +53,7 @@ const { OrderSummaryLines } = await import("../../src/features/subscription/comp
 const { SubscriptionPrompt } = await import("../../src/components/SubscriptionPrompt");
 const { SUBSCRIPTION_REQUIRED_EVENT } = await import("../../src/api/baseApi");
 const { inrFromPaise, istDate } = await import("../../src/api/subscriptionTypes");
-const { rupeesToPaise } = await import("../../src/pages/AdminSubscriptionsPage");
+const { rupeesToPaise, reminderDays } = await import("../../src/pages/AdminSubscriptionsPage");
 
 const status = (o: Partial<SubscriptionStatusDto["access"]> = {}): SubscriptionStatusDto => ({
   enforced: true,
@@ -63,6 +69,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.setItem("tradebuddy_token", "x.eyJ1c2VySWQiOiJ1MSJ9.y");
   myPayments = [];
+  checkoutOffers = undefined;
   mine = status({ active: false, status: "NONE", planName: null, endsAt: null, daysLeft: 0 });
   getQuote.mockImplementation(({ couponCode }: { couponCode: string | null }) => ({
     unwrap: () => (couponCode === "BAD" ? Promise.reject({ message: "This coupon has expired" }) : Promise.resolve(couponCode ? quote({ coupon: { id: "c", code: couponCode, discountPaise: 38_922 }, taxablePaise: 350_298, taxPaise: 63_054, totalPaise: 413_352 }) : quote())),
@@ -77,6 +84,12 @@ describe("money in paise", () => {
     expect(rupeesToPaise("0.07")).toBe(7);
     expect(rupeesToPaise("4.995")).toBeNull();
     expect(rupeesToPaise("-5")).toBeNull();
+  });
+
+  it("reads reminder days like '3, 1, 0' - 0 is the expiry date itself; junk and repeats are dropped", () => {
+    expect(reminderDays("3, 1, 0")).toEqual([3, 1, 0]);
+    expect(reminderDays(" 7,3 ,1,1, x, -2, 2.5, ")).toEqual([7, 3, 1]);
+    expect(reminderDays("")).toEqual([]);
   });
 });
 
@@ -112,6 +125,132 @@ describe("pricing page", () => {
     expect(rowOf(withCoupon, "Additional coupon discount")).toHaveTextContent("SAVE10− ₹389.22");
     expect(within(withCoupon).getByLabelText("Total savings")).toHaveTextContent("₹2,485.02"); // plan ₹2,095.80 + coupon ₹389.22
     expect(within(withCoupon).getByLabelText("Final payable amount")).toHaveTextContent("₹4,133.52");
+  });
+});
+
+describe("offers to pick at checkout", () => {
+  const offerCoupon = (o: Partial<CheckoutCouponDto> = {}): CheckoutCouponDto => ({
+    code: "SAVE10", description: null, discountType: "PERCENT", discountValue: 10, maxDiscountPaise: null, minOrderPaise: null, firstPurchaseOnly: false, endsAt: null,
+    planNames: [], usesLeftForYou: null, stacksWithOffer: false, eligible: true, reason: null, couponDiscountPaise: 38_922, savingsPaise: 45_928, totalPaise: 413_352, note: null, best: false, ...o,
+  });
+  const openYear = async () => {
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    await userEvent.click(screen.getByRole("button", { name: "Choose 1 Year" }));
+    await screen.findByLabelText("Checkout summary");
+    return screen.queryByRole("region", { name: "Offers for you" });
+  };
+  const row = (list: HTMLElement, code: string) => within(list).getByRole("listitem", { name: `Coupon ${code}` });
+
+  it("starts as one line - how many coupons and the best saving - and opens to each coupon's discount, conditions and saving", async () => {
+    checkoutOffers = {
+      planId: "plan_year_1",
+      baseline: quote(),
+      autoOffer: null,
+      coupons: [
+        offerCoupon({ best: true, description: "Welcome offer", maxDiscountPaise: 50_000, minOrderPaise: 100_000, firstPurchaseOnly: true, usesLeftForYou: 1, planNames: ["1 Year"], endsAt: "2026-12-31T12:00:00.000Z" }),
+        offerCoupon({ code: "FLAT100", discountType: "FLAT", discountValue: 10_000, couponDiscountPaise: 10_000, savingsPaise: 11_800, totalPaise: 447_480, usesLeftForYou: 36 }),
+        offerCoupon({ code: "MONTHLY", eligible: false, reason: "This coupon doesn't apply to the selected plan", planNames: ["1 Month"], savingsPaise: 0, couponDiscountPaise: 0, totalPaise: 459_280 }),
+      ],
+    };
+    const list = (await openYear())!;
+    expect(offersAskedFor).toHaveBeenLastCalledWith({ planId: "plan_year_1" });
+    const trigger = within(list).getByRole("button", { name: /Coupons & offers/ });
+    expect(trigger).toHaveTextContent("2 coupons available · save up to ₹459.28");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(within(list).queryByRole("listitem")).toBeNull();
+
+    await userEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const save10 = row(list, "SAVE10");
+    expect(save10).toHaveTextContent("10%off"); // the ticket stub
+    expect(save10).toHaveTextContent("Best value");
+    expect(save10).toHaveTextContent("Welcome offer");
+    expect(save10).toHaveTextContent("Save ₹459.28");
+    expect(save10).toHaveTextContent("You pay ₹4,133.52");
+    // One line of conditions; the plan it's already on isn't repeated, and a last use is called out.
+    expect(save10).toHaveTextContent("Up to ₹500 · Min. order ₹1,000 · First purchase only · Last use for you · Valid till 31 Dec 2026");
+    expect(save10).not.toHaveTextContent("Only on 1 Year");
+    const flat = row(list, "FLAT100");
+    expect(flat).toHaveTextContent("₹100off");
+    expect(flat).not.toHaveTextContent("uses left"); // plenty left: not worth a mention
+
+    const monthly = row(list, "MONTHLY");
+    expect(monthly).toHaveTextContent("Only on 1 Month");
+    expect(monthly).toHaveTextContent("This coupon doesn't apply to the selected plan");
+    expect(within(monthly).queryByRole("button")).toBeNull();
+  });
+
+  it("Apply closes the dropdown and shows the coupon as applied in its place; Change → Remove takes it off", async () => {
+    checkoutOffers = { planId: "plan_year_1", baseline: quote(), autoOffer: null, coupons: [offerCoupon({ best: true })] };
+    const list = (await openYear())!;
+    await userEvent.click(within(list).getByRole("button", { name: /Coupons & offers/ }));
+    await userEvent.click(within(list).getByRole("button", { name: "Apply coupon SAVE10" }));
+
+    expect(getQuote).toHaveBeenLastCalledWith({ planId: "plan_year_1", couponCode: "SAVE10" });
+    expect(await screen.findByRole("button", { name: /SAVE10 applied/ })).toHaveTextContent("You save ₹459.28 (incl. GST)");
+    expect(within(list).queryByRole("listitem")).toBeNull();
+    expect(screen.getByRole("button", { name: "Pay ₹4,133.52" })).toBeInTheDocument();
+    // The dropdown shows it - no second "applied" box, no code field.
+    expect(screen.queryByText(/SAVE10 applied - you save/)).toBeNull();
+    expect(screen.queryByLabelText("Coupon code")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /SAVE10 applied/ }));
+    expect(row(list, "SAVE10")).toHaveTextContent("Applied");
+    await userEvent.click(within(list).getByRole("button", { name: "Remove coupon SAVE10" }));
+    expect(getQuote).toHaveBeenLastCalledWith({ planId: "plan_year_1", couponCode: null });
+    expect(await screen.findByLabelText("Coupon code")).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: /Coupons & offers/ })).toBeInTheDocument();
+  });
+
+  it("switching to another coupon applies the new one; Escape closes the dropdown", async () => {
+    checkoutOffers = { planId: "plan_year_1", baseline: quote(), autoOffer: null, coupons: [offerCoupon(), offerCoupon({ code: "OTHER" })] };
+    const list = (await openYear())!;
+    await userEvent.click(within(list).getByRole("button", { name: /Coupons & offers/ }));
+    await userEvent.click(within(list).getByRole("button", { name: "Apply coupon SAVE10" }));
+    await userEvent.click(await screen.findByRole("button", { name: /SAVE10 applied/ }));
+    await userEvent.click(within(list).getByRole("button", { name: "Apply coupon OTHER" }));
+    expect(getQuote).toHaveBeenLastCalledWith({ planId: "plan_year_1", couponCode: "OTHER" });
+    expect(await screen.findByRole("button", { name: /OTHER applied/ })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /OTHER applied/ }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    await userEvent.keyboard("{Escape}");
+    expect(within(list).queryByRole("listitem")).toBeNull();
+  });
+
+  it("shows the automatic offer as already applied, and says whether each coupon adds to it or replaces it", async () => {
+    checkoutOffers = {
+      planId: "plan_year_1",
+      baseline: quote(),
+      autoOffer: { id: "o1", name: "Diwali", description: "Festive price", discountPaise: 58_383, endsAt: "2026-12-10T12:00:00.000Z" },
+      coupons: [
+        offerCoupon({ code: "PLUS5", stacksWithOffer: true }),
+        offerCoupon({ code: "SMALL", savingsPaise: 0, note: 'The "Diwali" offer saves more than coupon SMALL, so the offer applies instead (they don\'t combine).' }),
+      ],
+    };
+    const list = (await openYear())!;
+    const auto = within(list).getByRole("note");
+    expect(auto).toHaveTextContent("Diwali applied automatically");
+    expect(auto).toHaveTextContent("Festive price · Ends 10 Dec 2026");
+    expect(auto).toHaveTextContent("Save ₹583.83");
+    await userEvent.click(within(list).getByRole("button", { name: /Coupons & offers/ }));
+    expect(row(list, "PLUS5")).toHaveTextContent("Adds to the Diwali offer");
+    const small = row(list, "SMALL");
+    expect(small).toHaveTextContent("Replaces the Diwali offer");
+    expect(small).toHaveTextContent("No extra saving on this plan");
+    expect(small).toHaveTextContent(/Diwali.*saves more/);
+  });
+
+  it("when no coupon fits this plan the line says so", async () => {
+    checkoutOffers = { planId: "plan_year_1", baseline: quote(), autoOffer: null, coupons: [offerCoupon({ code: "MONTHLY", eligible: false, reason: "This coupon doesn't apply to the selected plan", savingsPaise: 0 })] };
+    const list = (await openYear())!;
+    expect(within(list).getByRole("button", { name: /Coupons & offers/ })).toHaveTextContent("None apply to this plan");
+  });
+
+  it("with nothing to offer there's no dropdown - typing a code still works", async () => {
+    checkoutOffers = { planId: "plan_year_1", baseline: quote(), autoOffer: null, coupons: [] };
+    expect(await openYear()).toBeNull();
+    expect(screen.getByLabelText("Coupon code")).toBeInTheDocument();
   });
 });
 

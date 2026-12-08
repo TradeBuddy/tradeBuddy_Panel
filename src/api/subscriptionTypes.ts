@@ -47,6 +47,39 @@ export interface QuoteDto {
   notes: string[];
 }
 
+/** A coupon a buyer can pick at checkout, priced for them on one plan. */
+export interface CheckoutCouponDto {
+  code: string;
+  description: string | null;
+  discountType: "PERCENT" | "FLAT";
+  /** PERCENT: 1-100. FLAT: paise. */
+  discountValue: number;
+  maxDiscountPaise: number | null;
+  minOrderPaise: number | null;
+  firstPurchaseOnly: boolean;
+  endsAt: string | null;
+  /** Empty = every plan. */
+  planNames: string[];
+  usesLeftForYou: number | null;
+  stacksWithOffer: boolean;
+  eligible: boolean;
+  reason: string | null;
+  couponDiscountPaise: number;
+  /** How much less the buyer pays with it (tax included). */
+  savingsPaise: number;
+  totalPaise: number;
+  note: string | null;
+  best: boolean;
+}
+
+export interface CheckoutOffersDto {
+  planId: string;
+  /** The price without a coupon (the automatic offer already in it). */
+  baseline: QuoteDto;
+  autoOffer: { id: string; name: string; description: string | null; discountPaise: number; endsAt: string } | null;
+  coupons: CheckoutCouponDto[];
+}
+
 export interface PeriodDto {
   id: string;
   planId: string;
@@ -164,6 +197,8 @@ export interface CouponDto {
   perUserLimit: number | null;
   firstPurchaseOnly: boolean;
   stackable: boolean;
+  /** Listed to buyers at checkout; off = only people given the code can use it. */
+  showInCheckout: boolean;
   isActive: boolean;
   usedCount: number;
 }
@@ -188,7 +223,8 @@ export interface SubscriptionSettingsDto {
   taxBps: number;
   taxLabel: string;
   allowStacking: boolean;
-  trialReminderDays: number;
+  /** Days before the trial's expiry date to remind on (0 = on the expiry date). */
+  trialReminderDays: number[];
   paidReminderDays: number[];
   businessName: string;
   businessGstin: string | null;

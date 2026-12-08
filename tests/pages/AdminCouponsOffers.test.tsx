@@ -38,7 +38,7 @@ const { AdminSubscriptionsPage, changedFields, toLocalInput } = await import("..
 const coupon = (o: Partial<CouponDto> = {}): CouponDto => ({
   id: "cpn_1", code: "WELCOME10", description: "Launch", discountType: "PERCENT", discountValue: 10, maxDiscountPaise: 50_000,
   minOrderPaise: null, planIds: ["plan_month_1"], startsAt: "2026-12-01T04:30:00.000Z", endsAt: "2026-12-31T18:29:00.000Z",
-  totalUsageLimit: 100, perUserLimit: 1, firstPurchaseOnly: false, stackable: false, isActive: true, usedCount: 12, ...o,
+  totalUsageLimit: 100, perUserLimit: 1, firstPurchaseOnly: false, stackable: false, showInCheckout: false, isActive: true, usedCount: 12, ...o,
 });
 const offer = (o: Partial<OfferDto> = {}): OfferDto => ({
   id: "off_1", name: "Diwali sale", description: "20% off", discountType: "FLAT", discountValue: 10_000, maxDiscountPaise: null,
@@ -117,6 +117,24 @@ describe("editing a coupon", () => {
       isActive: false,
     });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("'Show in checkout' lists a coupon for buyers to pick - off by default, sent on its own, and tagged in the list", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Edit coupon WELCOME10" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit coupon WELCOME10" });
+    const show = within(dialog).getByRole("switch", { name: /Show in checkout/ });
+    expect(show).not.toBeChecked();
+    await user.click(show);
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(updateCoupon).toHaveBeenCalledWith({ id: "cpn_1", showInCheckout: true });
+  });
+
+  it("a coupon shown at checkout says so in the list", () => {
+    coupons = [coupon({ showInCheckout: true })];
+    renderTab();
+    expect(screen.getByText("Shown at checkout")).toBeInTheDocument();
   });
 
   it("saving with nothing changed sends nothing; a limit below the uses so far is refused", async () => {

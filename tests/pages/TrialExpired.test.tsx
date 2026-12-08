@@ -10,6 +10,7 @@ vi.mock("../../src/api/subscriptionApi", () => ({
   useGetMySubscriptionQuery: () => ({ data: mine, isLoading: false, isError: false, refetch: vi.fn() }),
   useStartTrialMutation: () => [vi.fn(), { isLoading: false }],
   useGetQuoteMutation: () => [vi.fn(() => ({ unwrap: () => new Promise(() => undefined) })), { isLoading: false }],
+  useGetCheckoutOffersQuery: () => ({ data: undefined, isLoading: false, isError: false }),
   useStartCheckoutMutation: () => [vi.fn()],
   useRetryCheckoutMutation: () => [vi.fn()],
   useVerifyCheckoutMutation: () => [vi.fn()],

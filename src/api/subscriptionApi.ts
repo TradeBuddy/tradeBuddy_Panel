@@ -5,6 +5,7 @@ import type {
   AdminUserDetailDto,
   AdminUserRowDto,
   CheckoutDto,
+  CheckoutOffersDto,
   CouponDto,
   OfferDto,
   OverviewDto,
@@ -31,6 +32,11 @@ export const subscriptionApi = baseApi.injectEndpoints({
     }),
     getQuote: builder.mutation<QuoteDto, { planId: string; couponCode?: string | null }>({
       query: (body) => ({ url: "/subscriptions/quote", method: "POST", body }),
+    }),
+    // Re-fetched after a purchase ("Subscription"): a coupon this buyer has used up drops off the list.
+    getCheckoutOffers: builder.query<CheckoutOffersDto, { planId: string }>({
+      query: ({ planId }) => ({ url: "/subscriptions/offers", params: { planId } }),
+      providesTags: ["Subscription"],
     }),
     startCheckout: builder.mutation<CheckoutDto, { planId: string; couponCode?: string | null }>({
       query: (body) => ({ url: "/subscriptions/checkout", method: "POST", body }),
@@ -122,6 +128,7 @@ export const {
   useGetMySubscriptionQuery,
   useStartTrialMutation,
   useGetQuoteMutation,
+  useGetCheckoutOffersQuery,
   useStartCheckoutMutation,
   useVerifyCheckoutMutation,
   useRetryCheckoutMutation,

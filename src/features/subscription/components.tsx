@@ -5,6 +5,7 @@ import { getToken } from "../../api/baseApi";
 import { useGetMySubscriptionQuery, useGetPlansQuery, useGetQuoteMutation, useStartTrialMutation } from "../../api/subscriptionApi";
 import { inrFromPaise, istDate, type PeriodDto, type PublicPlanDto, type QuoteDto } from "../../api/subscriptionTypes";
 import { useCheckout } from "./useCheckout";
+import { CheckoutOffers } from "./CheckoutOffers";
 
 /** Shared subscription UI: status pills, trust badges, plan cards and the checkout panel - one look everywhere. */
 
@@ -379,7 +380,8 @@ export function OrderSummaryLines({ quote }: { quote: QuoteDto }) {
 }
 
 /**
- * The order summary for one plan: coupon field (checked by the server as soon as it's applied), every discount, GST,
+ * The order summary for one plan: the offers to pick from, a coupon field (both checked by the server as soon as a
+ * coupon is applied), every discount, GST,
  * the total - and the pay button. `onPaid` runs once the payment is verified.
  */
 export function CheckoutPanel({ plan, onPaid }: { plan: PublicPlanDto; onPaid: () => void }) {
@@ -390,6 +392,8 @@ export function CheckoutPanel({ plan, onPaid }: { plan: PublicPlanDto; onPaid: (
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [quote, setQuote] = useState<QuoteDto | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
+  /** The applied coupon came from the offers dropdown, which then shows it - the code field steps aside. */
+  const [pickedFromList, setPickedFromList] = useState(false);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -411,7 +415,15 @@ export function CheckoutPanel({ plan, onPaid }: { plan: PublicPlanDto; onPaid: (
   const apply = () => {
     const code = couponInput.trim().toUpperCase();
     setCouponError(null);
+    setPickedFromList(false);
     setAppliedCoupon(code || null);
+  };
+  /** Picked from the offers dropdown (null = removed): applied like a typed code, so the server checks it the same way. */
+  const pick = (code: string | null) => {
+    setCouponError(null);
+    setCouponInput("");
+    setPickedFromList(code !== null);
+    setAppliedCoupon(code);
   };
   const pay = async () => {
     if (await checkout.pay(plan.id, appliedCoupon)) onPaid();
@@ -436,12 +448,15 @@ export function CheckoutPanel({ plan, onPaid }: { plan: PublicPlanDto; onPaid: (
           </div>
         ) : (
           <>
+            <CheckoutOffers planId={plan.id} appliedCode={appliedCoupon} onSelect={pick} disabled={quoteState.isLoading || busy} />
+
+            {!(pickedFromList && quote?.coupon) && (
             <div>
               <label htmlFor="sb-coupon" className="mb-2 block text-xs font-semibold text-ink">Coupon code</label>
               {quote?.coupon ? (
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-profit/30 bg-profit-soft px-3 py-2.5 text-sm" role="status">
                   <span className="flex min-w-0 items-center gap-2 text-[#07865f]"><BadgeCheck size={16} className="shrink-0" aria-hidden /> <span className="font-medium">{`${quote.coupon.code} applied - you save ${inrFromPaise(quote.coupon.discountPaise)}`}</span></span>
-                  <button type="button" aria-label="Remove coupon" className="sb-icon-btn" onClick={() => { setAppliedCoupon(null); setCouponInput(""); }}><X size={15} /></button>
+                  <button type="button" aria-label="Remove coupon" className="sb-icon-btn" onClick={() => { setAppliedCoupon(null); setCouponInput(""); setPickedFromList(false); }}><X size={15} /></button>
                 </div>
               ) : (
                 <>
@@ -463,6 +478,7 @@ export function CheckoutPanel({ plan, onPaid }: { plan: PublicPlanDto; onPaid: (
                 </>
               )}
             </div>
+            )}
 
             {quote ? (
               <OrderSummaryLines quote={quote} />
