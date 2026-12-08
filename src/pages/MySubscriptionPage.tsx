@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Bell, CalendarClock, CheckCircle2, Crown, Download, Info, Receipt, RefreshCw } from "lucide-react";
+import { Bell, CalendarClock, CheckCircle2, Crown, Info } from "lucide-react";
 import { Dialog } from "../components/Dialog";
 import {
   useCancelSubscriptionMutation,
@@ -10,8 +10,9 @@ import {
   useLazyGetReceiptQuery,
   useMarkSubscriptionNoticesReadMutation,
 } from "../api/subscriptionApi";
-import { inrFromPaise, istDate, istDateTime } from "../api/subscriptionTypes";
-import { PAYMENT_LABEL, PAYMENT_TONE, StatusPill, SUBSCRIPTION_LABEL, SUBSCRIPTION_TONE } from "../features/subscription/components";
+import { istDate, istDateTime } from "../api/subscriptionTypes";
+import { StatusPill, SUBSCRIPTION_LABEL, SUBSCRIPTION_TONE } from "../features/subscription/components";
+import { SubscriptionHistory } from "../features/subscription/SubscriptionHistory";
 import { downloadReceiptPdf } from "../features/subscription/receiptPdf";
 import { useCheckout } from "../features/subscription/useCheckout";
 
@@ -97,7 +98,7 @@ export function MySubscriptionPage() {
     try {
       await downloadReceiptPdf(await loadReceipt({ paymentId }).unwrap());
     } catch (error) {
-      setReceiptError((error as { message?: string }).message ?? "Couldn't build the receipt");
+      setReceiptError((error as { message?: string }).message ?? "Couldn't download the invoice");
     }
   };
 
@@ -124,7 +125,7 @@ export function MySubscriptionPage() {
       <header className="subscription-page-header flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="m-0 text-2xl font-extrabold tracking-tight text-ink sm:text-[1.75rem]">My subscription</h1>
-          <p className="m-0 mt-1.5 text-sm text-ink-muted">Your plan, renewals and billing history.</p>
+          <p className="m-0 mt-1.5 text-sm text-ink-muted">Your plan, renewals and subscription history.</p>
         </div>
         <Link to="/pricing" className="sb-btn sb-btn-outline">{access.active ? "Renew or change plan" : "See plans"}</Link>
       </header>
@@ -132,7 +133,7 @@ export function MySubscriptionPage() {
       {welcome && access.active && (
         <div className="flex items-center gap-3 rounded-xl border border-profit/30 bg-profit-soft px-5 py-4 text-sm text-[#07865f]" role="status">
           <CheckCircle2 size={18} className="shrink-0" aria-hidden />
-          <span><strong className="font-semibold">{welcome === "trial" ? "Your free trial is on." : "Thank you! Your subscription is active."}</strong> {welcome === "trial" ? "Every premium feature is unlocked." : "A receipt is available in your billing history."}</span>
+          <span><strong className="font-semibold">{welcome === "trial" ? "Your free trial is on." : "Thank you! Your subscription is active."}</strong> {welcome === "trial" ? "Every premium feature is unlocked." : "Your invoice is in Subscription history below."}</span>
         </div>
       )}
       {!data.enforced && (
@@ -211,60 +212,36 @@ export function MySubscriptionPage() {
         </div>
       </section>
 
-      <div className={`grid items-start gap-6 ${hasNotices ? "lg:grid-cols-[minmax(0,1fr)_320px]" : ""}`}>
-        <section className="subscription-billing-panel sb-panel" aria-label="Billing history">
-          <div className="sb-panel-head">
-            <div><h2>Billing history</h2><p>Payments and downloadable GST receipts.</p></div>
-          </div>
-          {(receiptError || checkout.state.phase !== "idle") && (
-            <div className="flex flex-col gap-1 border-0 border-b border-solid border-border px-6 py-3">
+      <SubscriptionHistory
+        payments={payments ?? []}
+        periods={data.history}
+        onDownload={receipt}
+        onRetry={(paymentId) => void checkout.retry(paymentId)}
+        retryBusy={checkout.state.phase === "working"}
+        notice={
+          receiptError || checkout.state.phase !== "idle" ? (
+            <>
               {receiptError && <p className="m-0 text-xs text-loss" role="alert">{receiptError}</p>}
               {checkout.state.phase !== "idle" && <p className={`m-0 text-xs ${checkout.state.phase === "failed" ? "text-loss" : "text-ink-muted"}`} role="status">{checkout.state.message}</p>}
-            </div>
-          )}
-          {!payments?.length ? (
-            <div className="sb-empty"><span className="sb-empty-icon"><Receipt size={20} aria-hidden /></span><strong>No payments yet</strong><p>When you buy a plan, the payment and its receipt will appear here.</p></div>
-          ) : (
-            <div className="sb-table-wrap">
-              <table className="sb-table min-w-[560px]">
-                <thead><tr><th>Date</th><th>Plan</th><th className="num">Amount</th><th>Status</th><th className="num">Receipt</th></tr></thead>
-                <tbody>
-                  {payments.map((payment) => (
-                    <tr key={payment.id}>
-                      <td className="whitespace-nowrap">{istDate(payment.paidAt ?? payment.createdAt)}</td>
-                      <td><span className="font-medium">{payment.planName}</span>{payment.couponCode && <span className="sub">Coupon {payment.couponCode}</span>}</td>
-                      <td className="num font-semibold">{inrFromPaise(payment.amountPaise)}</td>
-                      <td><StatusPill tone={PAYMENT_TONE[payment.status] ?? "gray"}>{PAYMENT_LABEL[payment.status]}</StatusPill>{payment.failureReason && <span className="sub">{payment.failureReason}</span>}</td>
-                      <td className="num">
-                        {payment.status === "PAID" && payment.receiptNumber ? (
-                          <button type="button" className="sb-btn sb-btn-ghost sb-btn-sm" onClick={() => void receipt(payment.id)}><Download size={14} aria-hidden /> {payment.receiptNumber}</button>
-                        ) : payment.status !== "PAID" ? (
-                          <button type="button" className="sb-btn sb-btn-outline sb-btn-sm" disabled={checkout.state.phase === "working"} onClick={() => void checkout.retry(payment.id)}><RefreshCw size={13} aria-hidden /> Retry</button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+            </>
+          ) : null
+        }
+      />
 
-        {hasNotices && (
-          <section className="subscription-notices-panel sb-panel" aria-label="Subscription notices">
-            <div className="sb-panel-head"><div><h2 className="flex items-center gap-2"><Bell size={16} className="text-ink-faint" aria-hidden /> Notices</h2></div></div>
-            <ul className="m-0 flex list-none flex-col p-0">
-              {notices!.slice(0, 8).map((notice) => (
-                <li key={notice.id} className="border-0 border-b border-solid border-[#edf1f6] px-6 py-4 last:border-b-0">
-                  <strong className="block text-sm font-semibold text-ink">{notice.title}</strong>
-                  <p className="m-0 mt-1 text-xs leading-relaxed text-ink-muted">{notice.message}</p>
-                  <span className="mt-1.5 block text-2xs text-ink-faint">{istDateTime(notice.createdAt)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
+      {hasNotices && (
+        <section className="subscription-notices-panel sb-panel" aria-label="Subscription notices">
+          <div className="sb-panel-head"><div><h2 className="flex items-center gap-2"><Bell size={16} className="text-ink-faint" aria-hidden /> Notices</h2></div></div>
+          <ul className="m-0 flex list-none flex-col p-0">
+            {notices!.slice(0, 8).map((notice) => (
+              <li key={notice.id} className="border-0 border-b border-solid border-[#edf1f6] px-6 py-4 last:border-b-0">
+                <strong className="block text-sm font-semibold text-ink">{notice.title}</strong>
+                <p className="m-0 mt-1 text-xs leading-relaxed text-ink-muted">{notice.message}</p>
+                <span className="mt-1.5 block text-2xs text-ink-faint">{istDateTime(notice.createdAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {cancelling && <CancelDialog endsAt={access.endsAt} onClose={() => setCancelling(false)} />}
     </div>

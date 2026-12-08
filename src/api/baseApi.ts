@@ -8,6 +8,14 @@ const USER_KEY = "tradebuddy_user";
 export const getToken = (): string | null => localStorage.getItem(TOKEN_KEY);
 export const setToken = (token: string): void =>
   localStorage.setItem(TOKEN_KEY, token);
+/** One-off message for the sign-in screen (sessionStorage; read once). */
+export const AUTH_NOTICE_KEY = "tradebuddy_auth_notice";
+export const takeAuthNotice = (): string | null => {
+  const notice = sessionStorage.getItem(AUTH_NOTICE_KEY);
+  if (notice) sessionStorage.removeItem(AUTH_NOTICE_KEY);
+  return notice;
+};
+
 export const clearToken = (): void => {
   localStorage.removeItem(TOKEN_KEY);
   clearStoredUser();
@@ -143,11 +151,13 @@ const baseQuery: BaseQueryFn<
     const status =
       typeof result.error.status === "number" ? result.error.status : 0;
 
+    const body = result.error.data as ApiErrorEnvelope | undefined;
     if (status === 401) {
+      // A session ended by a password change says so on the sign-in screen, rather than just bouncing there.
+      if (getToken() && body?.message && /password was changed/i.test(body.message)) sessionStorage.setItem(AUTH_NOTICE_KEY, body.message);
       handleUnauthorized();
     }
 
-    const body = result.error.data as ApiErrorEnvelope | undefined;
     // A premium feature without a subscription: one global prompt (SubscriptionPrompt) offers the trial / renewal.
     if (status === 402 && body?.error?.code === "SUBSCRIPTION_REQUIRED") {
       window.dispatchEvent(new CustomEvent(SUBSCRIPTION_REQUIRED_EVENT, { detail: { message: body.message, ...(body.error.details ?? {}) } }));

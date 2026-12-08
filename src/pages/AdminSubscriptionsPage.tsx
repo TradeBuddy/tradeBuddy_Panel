@@ -83,6 +83,8 @@ const paiseToRupeesInput = (paise: number | null | undefined) =>
 const errorText = (error: unknown) => (error as { message?: string } | undefined)?.message ?? "Something went wrong";
 /** A datetime-local value is India time; the API takes UTC ISO. */
 const fromLocalInput = (value: string) => (value ? new Date(`${value}:00+05:30`).toISOString() : null);
+/** The inverse of fromLocalInput: an ISO time as the IST "YYYY-MM-DDTHH:mm" a datetime-local field shows. */
+export const toLocalInput = (iso: string | null | undefined) => (iso ? new Date(Date.parse(iso) + 330 * 60_000).toISOString().slice(0, 16) : "");
 const humanize = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replace(/_/g, " ");
 const initials = (name: string | null, email: string) =>
   (name || email)
@@ -1072,38 +1074,85 @@ const FormFooter = ({
   </>
 );
 
-function CouponForm({ plans, onClose }: { plans: AdminPlanDto[]; onClose: () => void }) {
-  const [create, state] = useCreateCouponMutation();
-  const [discount, setDiscount] = useState<DiscountValue>({ discountType: "PERCENT", discountValue: "10", maxDiscount: "", planIds: [] });
-  const [form, setForm] = useState({
-    code: "",
-    description: "",
-    minOrder: "",
-    startsAt: "",
-    endsAt: "",
-    totalUsageLimit: "",
-    perUserLimit: "1",
-    firstPurchaseOnly: false,
-    stackable: false,
-  });
+const discountFrom = (row: Pick<CouponDto, "discountType" | "discountValue" | "maxDiscountPaise" | "planIds">): DiscountValue => ({
+  discountType: row.discountType,
+  discountValue: row.discountType === "PERCENT" ? String(row.discountValue) : paiseToRupeesInput(row.discountValue),
+  maxDiscount: paiseToRupeesInput(row.maxDiscountPaise),
+  planIds: [...row.planIds],
+});
+
+/**
+ * Only the fields an edit actually changes, so the audit log shows what the admin changed (dates compare to the minute
+ * the field shows, plan lists ignore order). Empty when nothing changed.
+ */
+export function changedFields<T extends Record<string, unknown>>(original: Record<string, unknown>, next: T): Partial<T> {
+  const same = (a: unknown, b: unknown) => {
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && [...a].sort().join("\u0000") === [...b].sort().join("\u0000");
+    if (typeof a === "string" && typeof b === "string" && /^\d{4}-\d\d-\d\dT/.test(a) && /^\d{4}-\d\d-\d\dT/.test(b)) return Math.floor(Date.parse(a) / 60_000) === Math.floor(Date.parse(b) / 60_000); // the field holds minutes
+    return (a ?? null) === (b ?? null);
+  };
+  return Object.fromEntries(Object.entries(next).filter(([key, value]) => !same(original[key], value))) as Partial<T>;
+}
+
+const wholeOrNull = (value: string, label: string) => {
+  if (!value.trim()) return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`${label} must be a whole number of at least 1`);
+  return n;
+};
+
+/** Create a coupon, or edit one (`coupon` given): everything but the code, which customers already have. */
+function CouponForm({ plans, coupon = null, onClose }: { plans: AdminPlanDto[]; coupon?: CouponDto | null; onClose: () => void }) {
+  const editing = coupon !== null;
+  const [create, createState] = useCreateCouponMutation();
+  const [update, updateState] = useUpdateCouponMutation();
+  const busy = createState.isLoading || updateState.isLoading;
+  const [discount, setDiscount] = useState<DiscountValue>(() =>
+    coupon ? discountFrom(coupon) : { discountType: "PERCENT", discountValue: "10", maxDiscount: "", planIds: [] },
+  );
+  const [form, setForm] = useState(() => ({
+    code: coupon?.code ?? "",
+    description: coupon?.description ?? "",
+    minOrder: paiseToRupeesInput(coupon?.minOrderPaise),
+    startsAt: toLocalInput(coupon?.startsAt),
+    endsAt: toLocalInput(coupon?.endsAt),
+    totalUsageLimit: coupon?.totalUsageLimit ? String(coupon.totalUsageLimit) : "",
+    perUserLimit: coupon ? (coupon.perUserLimit ? String(coupon.perUserLimit) : "") : "1",
+    firstPurchaseOnly: coupon?.firstPurchaseOnly ?? false,
+    stackable: coupon?.stackable ?? false,
+    isActive: coupon?.isActive ?? true,
+  }));
   const [error, setError] = useState<string | null>(null);
+  const used = coupon?.usedCount ?? 0;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
     try {
-      await create({
-        code: form.code.trim().toUpperCase(),
-        description: form.description || null,
+      const minOrderPaise = form.minOrder.trim() ? rupeesToPaise(form.minOrder) : null;
+      if (form.minOrder.trim() && minOrderPaise === null) throw new Error("Enter a valid minimum order");
+      const startsAt = fromLocalInput(form.startsAt);
+      const endsAt = fromLocalInput(form.endsAt);
+      if (startsAt && endsAt && Date.parse(startsAt) >= Date.parse(endsAt)) throw new Error("The end must be after the start");
+      const totalUsageLimit = wholeOrNull(form.totalUsageLimit, "Total uses");
+      if (totalUsageLimit !== null && totalUsageLimit < used) throw new Error(`Already used ${used} times - total uses can't be lower`);
+      const body = {
+        description: form.description.trim() || null,
         ...discountPayload(discount),
-        minOrderPaise: form.minOrder.trim() ? rupeesToPaise(form.minOrder) : null,
-        startsAt: fromLocalInput(form.startsAt),
-        endsAt: fromLocalInput(form.endsAt),
-        totalUsageLimit: form.totalUsageLimit ? Number(form.totalUsageLimit) : null,
-        perUserLimit: form.perUserLimit ? Number(form.perUserLimit) : null,
+        minOrderPaise,
+        startsAt,
+        endsAt,
+        totalUsageLimit,
+        perUserLimit: wholeOrNull(form.perUserLimit, "Uses per customer"),
         firstPurchaseOnly: form.firstPurchaseOnly,
         stackable: form.stackable,
-        isActive: true,
-      }).unwrap();
+        isActive: form.isActive,
+      };
+      if (!coupon) {
+        await create({ code: form.code.trim().toUpperCase(), ...body }).unwrap();
+      } else {
+        const changes = changedFields(coupon as unknown as Record<string, unknown>, body);
+        if (Object.keys(changes).length) await update({ id: coupon.id, ...changes }).unwrap();
+      }
       onClose();
     } catch (e) {
       setError(errorText(e));
@@ -1111,26 +1160,28 @@ function CouponForm({ plans, onClose }: { plans: AdminPlanDto[]; onClose: () => 
   };
   return (
     <Dialog
-      title="New coupon"
-      subtitle="A code customers enter at checkout."
+      title={editing ? `Edit coupon ${coupon.code}` : "New coupon"}
+      subtitle={editing ? `Used ${used} time${used === 1 ? "" : "s"} so far. Changes apply to checkouts from now on; past payments keep their price.` : "A code customers enter at checkout."}
       onClose={onClose}
-      busy={state.isLoading}
+      busy={busy}
       width={680}
-      footer={<FormFooter formId="coupon-form" busy={state.isLoading} label="Create coupon" error={error} onClose={onClose} />}
+      footer={<FormFooter formId="coupon-form" busy={busy} label={editing ? "Save changes" : "Create coupon"} error={error} onClose={onClose} />}
     >
       <form id="coupon-form" data-dashboard-themed="true" className="flex flex-col py-1 text-slate-900 dark:text-slate-100" onSubmit={(e) => void submit(e)}>
         <FormSection title="Code">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Coupon code">
+            <Field label="Coupon code" hint={editing ? "Can't be changed - customers already have it." : undefined}>
               <input
-                className={`${INPUT_CLS} font-mono uppercase`}
+                className={`${editing ? LOCKED_INPUT_CLS : INPUT_CLS} font-mono uppercase`}
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
-                required
+                required={!editing}
+                readOnly={editing}
+                aria-readonly={editing}
                 minLength={3}
                 maxLength={40}
                 placeholder="WELCOME10"
-                autoFocus
+                autoFocus={!editing}
               />
             </Field>
             <Field label="Internal note">
@@ -1154,7 +1205,7 @@ function CouponForm({ plans, onClose }: { plans: AdminPlanDto[]; onClose: () => 
             <Field label="Valid until" hint="Blank = no end">
               <input className={INPUT_CLS} type="datetime-local" value={form.endsAt} onChange={(e) => setForm({ ...form, endsAt: e.target.value })} />
             </Field>
-            <Field label="Total uses" hint="Blank = unlimited">
+            <Field label="Total uses" hint={editing ? `Blank = unlimited · used ${used} so far` : "Blank = unlimited"}>
               <input className={INPUT_CLS} type="number" min={1} value={form.totalUsageLimit} onChange={(e) => setForm({ ...form, totalUsageLimit: e.target.value })} />
             </Field>
             <Field label="Uses per customer" hint="Blank = unlimited">
@@ -1187,6 +1238,12 @@ function CouponForm({ plans, onClose }: { plans: AdminPlanDto[]; onClose: () => 
               label="Combine with offers"
               hint="Can apply on top of an automatic offer."
             />
+            <Switch
+              checked={form.isActive}
+              onChange={(v) => setForm({ ...form, isActive: v })}
+              label="Active"
+              hint="Off = customers can't use this code."
+            />
           </div>
         </FormSection>
       </form>
@@ -1194,26 +1251,49 @@ function CouponForm({ plans, onClose }: { plans: AdminPlanDto[]; onClose: () => 
   );
 }
 
-function OfferForm({ plans, onClose }: { plans: AdminPlanDto[]; onClose: () => void }) {
-  const [create, state] = useCreateOfferMutation();
-  const [discount, setDiscount] = useState<DiscountValue>({ discountType: "PERCENT", discountValue: "10", maxDiscount: "", planIds: [] });
-  const [form, setForm] = useState({ name: "", description: "", startsAt: "", endsAt: "", firstPurchaseOnly: false, stackableWithCoupons: false });
+/** Create an automatic offer, or edit one (`offer` given). */
+function OfferForm({ plans, offer = null, onClose }: { plans: AdminPlanDto[]; offer?: OfferDto | null; onClose: () => void }) {
+  const editing = offer !== null;
+  const [create, createState] = useCreateOfferMutation();
+  const [update, updateState] = useUpdateOfferMutation();
+  const busy = createState.isLoading || updateState.isLoading;
+  const [discount, setDiscount] = useState<DiscountValue>(() =>
+    offer ? discountFrom(offer) : { discountType: "PERCENT", discountValue: "10", maxDiscount: "", planIds: [] },
+  );
+  const [form, setForm] = useState(() => ({
+    name: offer?.name ?? "",
+    description: offer?.description ?? "",
+    startsAt: toLocalInput(offer?.startsAt),
+    endsAt: toLocalInput(offer?.endsAt),
+    firstPurchaseOnly: offer?.firstPurchaseOnly ?? false,
+    stackableWithCoupons: offer?.stackableWithCoupons ?? false,
+    isActive: offer?.isActive ?? true,
+  }));
   const [error, setError] = useState<string | null>(null);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
     try {
       if (!form.startsAt || !form.endsAt) throw new Error("An offer needs a start and an end");
-      await create({
-        name: form.name,
-        description: form.description || null,
+      const startsAt = fromLocalInput(form.startsAt)!;
+      const endsAt = fromLocalInput(form.endsAt)!;
+      if (Date.parse(startsAt) >= Date.parse(endsAt)) throw new Error("The end must be after the start");
+      const body = {
+        name: form.name.trim(),
+        description: form.description.trim() || null,
         ...discountPayload(discount),
-        startsAt: fromLocalInput(form.startsAt)!,
-        endsAt: fromLocalInput(form.endsAt)!,
+        startsAt,
+        endsAt,
         firstPurchaseOnly: form.firstPurchaseOnly,
         stackableWithCoupons: form.stackableWithCoupons,
-        isActive: true,
-      }).unwrap();
+        isActive: form.isActive,
+      };
+      if (!offer) {
+        await create(body).unwrap();
+      } else {
+        const changes = changedFields(offer as unknown as Record<string, unknown>, body);
+        if (Object.keys(changes).length) await update({ id: offer.id, ...changes }).unwrap();
+      }
       onClose();
     } catch (e) {
       setError(errorText(e));
@@ -1221,12 +1301,12 @@ function OfferForm({ plans, onClose }: { plans: AdminPlanDto[]; onClose: () => v
   };
   return (
     <Dialog
-      title="New automatic offer"
-      subtitle="Applied at checkout without a code while it runs."
+      title={editing ? `Edit offer ${offer.name}` : "New automatic offer"}
+      subtitle={editing ? "Changes apply to checkouts from now on; past payments keep their price." : "Applied at checkout without a code while it runs."}
       onClose={onClose}
-      busy={state.isLoading}
+      busy={busy}
       width={680}
-      footer={<FormFooter formId="offer-form" busy={state.isLoading} label="Create offer" error={error} onClose={onClose} />}
+      footer={<FormFooter formId="offer-form" busy={busy} label={editing ? "Save changes" : "Create offer"} error={error} onClose={onClose} />}
     >
       <form id="offer-form" data-dashboard-themed="true" className="flex flex-col py-1 text-slate-900 dark:text-slate-100" onSubmit={(e) => void submit(e)}>
         <FormSection title="Offer" hint="The name and description are shown on the pricing page.">
@@ -1238,7 +1318,7 @@ function OfferForm({ plans, onClose }: { plans: AdminPlanDto[]; onClose: () => v
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
                 placeholder="e.g. Diwali sale"
-                autoFocus
+                autoFocus={!editing}
               />
             </Field>
             <Field label="Description">
@@ -1278,6 +1358,12 @@ function OfferForm({ plans, onClose }: { plans: AdminPlanDto[]; onClose: () => v
               label="Combine with coupons"
               hint="Coupons can apply on top of this offer."
             />
+            <Switch
+              checked={form.isActive}
+              onChange={(v) => setForm({ ...form, isActive: v })}
+              label="Active"
+              hint="Off = the offer doesn't apply, even inside its dates."
+            />
           </div>
         </FormSection>
       </form>
@@ -1306,17 +1392,26 @@ const RuleTags = ({ tags }: { tags: Array<string | number | false | null | undef
   );
 };
 
-const ToggleActive = ({ active, onToggle }: { active: boolean; onToggle: () => void }) => (
-  <div className="flex items-center justify-end gap-2.5">
+/** A field shown but not editable (the code of an existing coupon). */
+const LOCKED_INPUT_CLS = INPUT_CLS.replace("bg-white", "cursor-not-allowed bg-slate-100")
+  .replace("text-slate-900", "text-slate-500")
+  .replace("dark:bg-[#0f131a]", "dark:bg-[#171b24]")
+  .replace("dark:text-slate-100", "dark:text-slate-400");
+
+const ROW_ACTION =
+  "inline-flex cursor-pointer items-center gap-1 rounded-lg border-0 bg-transparent px-2 py-1 text-xs font-bold text-[#2962ff] transition hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/15";
+
+/** Status pill, quick activate/deactivate, and the edit button for a coupon or offer row. */
+const RowActions = ({ active, onToggle, onEdit, name }: { active: boolean; onToggle: () => void; onEdit: () => void; name: string }) => (
+  <div className="flex items-center justify-end gap-1.5">
     <StatusPill tone={active ? "green" : "gray"} dot>
       {active ? "Active" : "Inactive"}
     </StatusPill>
-    <button
-      type="button"
-      className="cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-xs font-bold text-[#2962ff] transition hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/15"
-      onClick={onToggle}
-    >
+    <button type="button" className={ROW_ACTION} onClick={onToggle} aria-label={`${active ? "Deactivate" : "Activate"} ${name}`}>
       {active ? "Deactivate" : "Activate"}
+    </button>
+    <button type="button" className={ROW_ACTION} onClick={onEdit} aria-label={`Edit ${name}`}>
+      <Pencil size={12} aria-hidden /> Edit
     </button>
   </div>
 );
@@ -1327,7 +1422,7 @@ function CouponsAndOffers() {
   const { data: offers, isLoading: offersLoading } = useGetOffersQuery();
   const [updateCoupon] = useUpdateCouponMutation();
   const [updateOffer] = useUpdateOfferMutation();
-  const [form, setForm] = useState<"coupon" | "offer" | null>(null);
+  const [form, setForm] = useState<"coupon" | "offer" | { coupon: CouponDto } | { offer: OfferDto } | null>(null);
   const planNames = (ids: string[]) => (ids.length ? ids.map((id) => plans.find((p) => p.id === id)?.name ?? "?").join(", ") : "All paid plans");
 
   return (
@@ -1403,7 +1498,12 @@ function CouponsAndOffers() {
                       />
                     </td>
                     <td className="px-5 py-3 text-right">
-                      <ToggleActive active={coupon.isActive} onToggle={() => void updateCoupon({ id: coupon.id, isActive: !coupon.isActive })} />
+                      <RowActions
+                        name={`coupon ${coupon.code}`}
+                        active={coupon.isActive}
+                        onToggle={() => void updateCoupon({ id: coupon.id, isActive: !coupon.isActive })}
+                        onEdit={() => setForm({ coupon })}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -1473,7 +1573,12 @@ function CouponsAndOffers() {
                       />
                     </td>
                     <td className="px-5 py-3 text-right">
-                      <ToggleActive active={offer.isActive} onToggle={() => void updateOffer({ id: offer.id, isActive: !offer.isActive })} />
+                      <RowActions
+                        name={`offer ${offer.name}`}
+                        active={offer.isActive}
+                        onToggle={() => void updateOffer({ id: offer.id, isActive: !offer.isActive })}
+                        onEdit={() => setForm({ offer })}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -1484,6 +1589,8 @@ function CouponsAndOffers() {
       </Panel>
       {form === "coupon" && <CouponForm plans={plans} onClose={() => setForm(null)} />}
       {form === "offer" && <OfferForm plans={plans} onClose={() => setForm(null)} />}
+      {typeof form === "object" && form && "coupon" in form && <CouponForm key={form.coupon.id} plans={plans} coupon={form.coupon} onClose={() => setForm(null)} />}
+      {typeof form === "object" && form && "offer" in form && <OfferForm key={form.offer.id} plans={plans} offer={form.offer} onClose={() => setForm(null)} />}
     </div>
   );
 }

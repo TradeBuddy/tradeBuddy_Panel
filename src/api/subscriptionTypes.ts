@@ -102,6 +102,8 @@ export interface PaymentDto {
   receiptNumber: string | null;
   failureReason: string | null;
   couponCode: string | null;
+  /** The plan period a paid payment bought; null until paid (and from servers older than this field). */
+  period?: { id: string; status: PeriodDto["status"]; startAt: string; endAt: string; cancelledAt: string | null } | null;
 }
 
 export interface ReceiptDto {

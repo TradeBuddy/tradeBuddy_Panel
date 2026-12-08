@@ -40,6 +40,8 @@ import { WelcomeOnboardingPage } from "./pages/onboarding/WelcomeOnboardingPage"
 import { SettingsOnboardingPage } from "./pages/onboarding/SettingsOnboardingPage";
 import { OiChainProvider } from "./features/oiChain/OiChainProvider";
 import { PricingPage } from "./pages/PricingPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { ChoosePlanPage, OnboardingPlanPage, RequirePlan } from "./pages/ChoosePlanPage";
 import { MySubscriptionPage } from "./pages/MySubscriptionPage";
 import { AdminSubscriptionsPage } from "./pages/AdminSubscriptionsPage";
@@ -80,16 +82,19 @@ function RoleScope({ isAdmin, children }: { isAdmin: boolean; children: ReactEle
   const { pathname } = useLocation();
   const isAuthenticated = Boolean(getToken());
   // Terms of Use and Privacy Policy are public - readable by anyone, any role.
-  if (isLegalPath(pathname)) return children;
+  if (isLegalPath(pathname) || isAccountRecoveryPath(pathname)) return children;
   if (isAdmin && !isAdminPath(pathname) && pathname !== "/login") return <Navigate to="/admin" replace />;
   if (isAuthenticated && !isAdmin && isAdminPath(pathname)) return <Navigate to="/" replace />;
   return children;
 }
 
+/** Forgot / reset password: open to anyone, signed in or not, any role (an admin can forget a password too). */
+const isAccountRecoveryPath = (pathname: string) => pathname === "/forgot-password" || pathname === "/reset-password";
+
 /** Authentication and onboarding screens must not inherit the desktop app chrome. */
 function RouteChrome({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const bareRoute = pathname === "/login" || pathname.startsWith("/onboarding/") || isLegalPath(pathname);
+  const bareRoute = pathname === "/login" || isAccountRecoveryPath(pathname) || pathname.startsWith("/onboarding/") || isLegalPath(pathname);
   return <div className={bareRoute ? "route-chrome-bare" : undefined}>{children}</div>;
 }
 
@@ -123,6 +128,8 @@ export default function App() {
               <RoleScope isAdmin={isAdmin}>
               <Routes>
               <Route path="/login" element={getToken() ? <Navigate to="/onboarding/welcome" replace /> : <LoginPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               {/* Pricing is open signed out too; billing stays reachable after a subscription ends. */}
               <Route path="/pricing" element={<PricingPage />} />
               <Route path={TERMS_PATH} element={<TermsPage />} />

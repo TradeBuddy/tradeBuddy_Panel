@@ -1,8 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, Eye, EyeOff, KeyRound, Loader2, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { CheckCircle2, KeyRound, Loader2, X } from "lucide-react";
+import { PasswordInput } from "./PasswordInput";
+import { PasswordStrength } from "./PasswordStrength";
 import { useChangePasswordMutation } from "../api/authApi";
 import type { ApiErrorShape } from "../api/baseApi";
+import { useAppDispatch } from "../app/hooks";
+import { credentialsReceived } from "../features/auth/authSlice";
 
 interface ChangePasswordDialogProps {
   open: boolean;
@@ -23,21 +28,17 @@ export function ChangePasswordDialog({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [succeeded, setSucceeded] = useState(false);
   const [changePassword, state] = useChangePasswordMutation();
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (!open) {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setShowCurrent(false);
-      setShowNew(false);
-      setShowConfirm(false);
       setLocalError(null);
       setSucceeded(false);
       state.reset();
@@ -78,7 +79,9 @@ export function ChangePasswordDialog({
     }
 
     try {
-      await changePassword({ currentPassword, newPassword }).unwrap();
+      // The server signs out every other session and re-issues this one's token - keep it, or the next request 401s.
+      const session = await changePassword({ currentPassword, newPassword }).unwrap();
+      dispatch(credentialsReceived(session));
       setSucceeded(true);
     } catch (err) {
       const apiErr = err as ApiErrorShape | undefined;
@@ -171,7 +174,7 @@ export function ChangePasswordDialog({
                 <div>
                   <strong className="block text-xs font-extrabold">Password updated</strong>
                   <span className="mt-0.5 block text-xs opacity-90">
-                    Your TradeBuddy password has been changed successfully.
+                    Your TradeBuddy password has been changed. Any other device that was signed in has been signed out.
                   </span>
                 </div>
               </div>
@@ -194,25 +197,26 @@ export function ChangePasswordDialog({
                 >
                   Current password
                 </label>
-                <div className="relative">
-                  <input
-                    id="cp-current"
-                    type={showCurrent ? "text" : "password"}
-                    autoComplete="current-password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter your current password"
-                    className={inputClass}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowCurrent((v) => !v)}
-                    aria-label={showCurrent ? "Hide current password" : "Show current password"}
-                    className={toggleBtnClass}
-                  >
-                    {showCurrent ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="cp-current"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter your current password"
+                  className={inputClass}
+                  toggleLabel="current password"
+                  toggleClassName={toggleBtnClass}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    navigate("/forgot-password", { state: { email: userEmail ?? "" } });
+                  }}
+                  className={`mt-1.5 cursor-pointer border-0 bg-transparent p-0 text-[11px] font-bold hover:underline ${dark ? "text-blue-400" : "text-blue-700"}`}
+                >
+                  Forgot your current password?
+                </button>
               </div>
 
               <div>
@@ -227,25 +231,24 @@ export function ChangePasswordDialog({
                     Min. 8 characters
                   </span>
                 </div>
-                <div className="relative">
-                  <input
-                    id="cp-new"
-                    type={showNew ? "text" : "password"}
-                    autoComplete="new-password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter a new password"
-                    className={inputClass}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNew((v) => !v)}
-                    aria-label={showNew ? "Hide new password" : "Show new password"}
-                    className={toggleBtnClass}
-                  >
-                    {showNew ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="cp-new"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter a new password"
+                  className={inputClass}
+                  toggleLabel="new password"
+                  toggleClassName={toggleBtnClass}
+                  aria-describedby="cp-new-strength"
+                />
+                <PasswordStrength
+                  id="cp-new-strength"
+                  password={newPassword}
+                  userInputs={[userName, userEmail]}
+                  differentFrom={currentPassword || undefined}
+                  dark={dark}
+                />
               </div>
 
               <div>
@@ -255,25 +258,16 @@ export function ChangePasswordDialog({
                 >
                   Confirm new password
                 </label>
-                <div className="relative">
-                  <input
-                    id="cp-confirm"
-                    type={showConfirm ? "text" : "password"}
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter your new password"
-                    className={inputClass}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirm((v) => !v)}
-                    aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
-                    className={toggleBtnClass}
-                  >
-                    {showConfirm ? <EyeOff size={15} aria-hidden /> : <Eye size={15} aria-hidden />}
-                  </button>
-                </div>
+                <PasswordInput
+                  id="cp-confirm"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your new password"
+                  className={inputClass}
+                  toggleLabel="confirm password"
+                  toggleClassName={toggleBtnClass}
+                />
               </div>
 
               {localError && (

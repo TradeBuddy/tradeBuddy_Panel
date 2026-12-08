@@ -4,10 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
-import type { PlansDto, QuoteDto, SubscriptionStatusDto } from "../../src/api/subscriptionTypes";
+import type { PaymentDto, PlansDto, QuoteDto, SubscriptionStatusDto } from "../../src/api/subscriptionTypes";
 
 const getQuote = vi.fn();
 const cancel = vi.fn();
+const loadReceipt = vi.fn();
+const downloadReceiptPdf = vi.fn(() => Promise.resolve());
+let myPayments: PaymentDto[] = [];
 let mine: SubscriptionStatusDto | undefined;
 const plans: PlansDto = {
   plans: [
@@ -31,17 +34,19 @@ vi.mock("../../src/api/subscriptionApi", () => ({
   useVerifyCheckoutMutation: () => [vi.fn()],
   useReportPaymentFailureMutation: () => [vi.fn()],
   useCancelSubscriptionMutation: () => [cancel, { isLoading: false }],
-  useGetMyPaymentsQuery: () => ({ data: [] }),
+  useGetMyPaymentsQuery: () => ({ data: myPayments }),
   useGetSubscriptionNoticesQuery: () => ({ data: [] }),
   useMarkSubscriptionNoticesReadMutation: () => [vi.fn()],
-  useLazyGetReceiptQuery: () => [vi.fn()],
+  useLazyGetReceiptQuery: () => [loadReceipt],
 }));
+vi.mock("../../src/features/subscription/receiptPdf", () => ({ downloadReceiptPdf }));
 
 const { PricingPage } = await import("../../src/pages/PricingPage");
 const { MySubscriptionPage } = await import("../../src/pages/MySubscriptionPage");
+const { OrderSummaryLines } = await import("../../src/features/subscription/components");
 const { SubscriptionPrompt } = await import("../../src/components/SubscriptionPrompt");
 const { SUBSCRIPTION_REQUIRED_EVENT } = await import("../../src/api/baseApi");
-const { inrFromPaise } = await import("../../src/api/subscriptionTypes");
+const { inrFromPaise, istDate } = await import("../../src/api/subscriptionTypes");
 const { rupeesToPaise } = await import("../../src/pages/AdminSubscriptionsPage");
 
 const status = (o: Partial<SubscriptionStatusDto["access"]> = {}): SubscriptionStatusDto => ({
@@ -57,6 +62,7 @@ const status = (o: Partial<SubscriptionStatusDto["access"]> = {}): SubscriptionS
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.setItem("tradebuddy_token", "x.eyJ1c2VySWQiOiJ1MSJ9.y");
+  myPayments = [];
   mine = status({ active: false, status: "NONE", planName: null, endsAt: null, daysLeft: 0 });
   getQuote.mockImplementation(({ couponCode }: { couponCode: string | null }) => ({
     unwrap: () => (couponCode === "BAD" ? Promise.reject({ message: "This coupon has expired" }) : Promise.resolve(couponCode ? quote({ coupon: { id: "c", code: couponCode, discountPaise: 38_922 }, taxablePaise: 350_298, taxPaise: 63_054, totalPaise: 413_352 }) : quote())),
@@ -102,6 +108,183 @@ describe("pricing page", () => {
     expect(await screen.findByText(/SAVE10 applied - you save ₹389.22/)).toBeInTheDocument();
     expect(getQuote).toHaveBeenLastCalledWith({ planId: "plan_year_1", couponCode: "SAVE10" });
     expect(screen.getByRole("button", { name: "Pay ₹4,133.52" })).toBeInTheDocument();
+    const withCoupon = screen.getByLabelText("Checkout summary");
+    expect(rowOf(withCoupon, "Additional coupon discount")).toHaveTextContent("SAVE10− ₹389.22");
+    expect(within(withCoupon).getByLabelText("Total savings")).toHaveTextContent("₹2,485.02"); // plan ₹2,095.80 + coupon ₹389.22
+    expect(within(withCoupon).getByLabelText("Final payable amount")).toHaveTextContent("₹4,133.52");
+  });
+});
+
+/** The summary row whose label starts with `label` (label and amount share one flex row). */
+const rowOf = (summary: HTMLElement, label: string) =>
+  within(summary).getByText((_, el) => el?.tagName === "SPAN" && el.parentElement?.tagName === "DIV" && Boolean(el.textContent?.startsWith(label))).closest("div")!;
+
+describe("checkout order summary", () => {
+  it("shows original price, plan discount, coupon, GST, total savings and the final payable amount", () => {
+    render(<OrderSummaryLines quote={quote()} />);
+    const summary = screen.getByLabelText("Checkout summary");
+    expect(rowOf(summary, "Original price")).toHaveTextContent("₹5,988");
+    expect(rowOf(summary, "Plan discount")).toHaveTextContent("35% off− ₹2,095.80");
+    expect(rowOf(summary, "Additional coupon discount")).toHaveTextContent("Not applied");
+    expect(rowOf(summary, "Price after discounts")).toHaveTextContent("₹3,892.20");
+    expect(rowOf(summary, "GST (18%)")).toHaveTextContent("+ ₹700.60");
+    expect(within(summary).getByLabelText("Total savings")).toHaveTextContent("Total savings35% off the original price₹2,095.80");
+    expect(within(summary).getByLabelText("Final payable amount")).toHaveTextContent("Final payable amountIncluding GST · one-time payment₹4,592.80");
+    const order = ["Original price", "Plan discount", "Additional coupon discount", "Price after discounts", "GST (18%)", "Total savings", "Final payable amount"];
+    const positions = order.map((text) => summary.textContent!.indexOf(text));
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  it("lists an offer and a coupon separately and adds both into the savings", () => {
+    render(
+      <OrderSummaryLines
+        quote={quote({ offer: { id: "o", name: "Diwali", discountPaise: 38_922 }, coupon: { id: "c", code: "EXTRA5", discountPaise: 17_515 }, discountPaise: 266_017, taxablePaise: 332_783, taxPaise: 59_901, totalPaise: 392_684 })}
+      />,
+    );
+    const summary = screen.getByLabelText("Checkout summary");
+    expect(rowOf(summary, "Offer · Diwali")).toHaveTextContent("− ₹389.22");
+    expect(rowOf(summary, "Additional coupon discount")).toHaveTextContent("EXTRA5− ₹175.15");
+    expect(within(summary).getByLabelText("Total savings")).toHaveTextContent("44% off the original price₹2,660.17");
+    expect(within(summary).getByLabelText("Final payable amount")).toHaveTextContent("₹3,926.84");
+  });
+
+  it("a plan with no discount says so and saves nothing", () => {
+    render(<OrderSummaryLines quote={quote({ basePaise: 49_900, planDiscountPaise: 0, subtotalPaise: 49_900, discountPaise: 0, taxablePaise: 49_900, taxPaise: 8_982, totalPaise: 58_882 })} />);
+    const summary = screen.getByLabelText("Checkout summary");
+    expect(rowOf(summary, "Plan discount")).toHaveTextContent("None");
+    expect(within(summary).getByLabelText("Total savings")).toHaveTextContent("Total savings₹0");
+    expect(within(summary).getByLabelText("Final payable amount")).toHaveTextContent("₹588.82");
+  });
+});
+
+describe("pricing page: the plan you're on now", () => {
+  const DAY = 86_400_000;
+  const period = (o: Partial<NonNullable<SubscriptionStatusDto["current"]>> = {}): NonNullable<SubscriptionStatusDto["current"]> => ({
+    id: "p1", planId: "plan_month_1", planName: "1 Month", planCode: "MONTH_1", status: "ACTIVE", source: "PURCHASE",
+    startAt: new Date(Date.now() - 7 * DAY).toISOString(), endAt: new Date(Date.now() + 23 * DAY - 3_600_000).toISOString(),
+    renewalReminders: true, cancelledAt: null, amountPaise: 58_882, ...o,
+  });
+  const onPlan = (current = period(), o: Partial<SubscriptionStatusDto> = {}, access: Partial<SubscriptionStatusDto["access"]> = {}): SubscriptionStatusDto => ({
+    ...status({ endsAt: current.endAt, daysLeft: 23, ...access }), current, ...o,
+  });
+  const summary = (name: string) => screen.getByRole("region", { name: `${name} (your current plan)` });
+
+  it("a summary at the top shows the plan, its activation and expiry dates and the days left, with one-click renew", async () => {
+    const current = period();
+    mine = onPlan(current);
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    const top = summary("1 Month plan");
+    expect(top).toHaveAttribute("aria-current", "true");
+    expect(within(top).getByText("Active")).toBeInTheDocument();
+    expect(within(top).getByText(istDate(current.startAt))).toBeInTheDocument();
+    expect(within(top).getByText(istDate(current.endAt))).toBeInTheDocument();
+    expect(within(top).getByLabelText("23 days left")).toBeInTheDocument();
+    expect(within(top).getByRole("progressbar", { name: "Plan validity used" })).toHaveAttribute("aria-valuenow", "23");
+
+    await userEvent.click(within(top).getByRole("button", { name: "Renew 1 Month" }));
+    const month = screen.getByRole("article", { name: "1 Month plan (your current plan)" });
+    expect(within(month).getByText("Selected for renewal")).toBeInTheDocument();
+    expect(screen.getByText("Renewing your current plan")).toBeInTheDocument();
+  });
+
+  it("the current plan's card is labelled with its dates and kept apart from the plan selected to buy", async () => {
+    const current = period();
+    mine = onPlan(current);
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    const month = screen.getByRole("article", { name: "1 Month plan (your current plan)" });
+    expect(month).toHaveAttribute("aria-current", "true");
+    expect(within(month).getByText("Current plan")).toBeInTheDocument();
+    const details = within(month).getByLabelText("Your current plan");
+    expect(within(details).getByText(istDate(current.startAt))).toBeInTheDocument();
+    expect(within(details).getByText(istDate(current.endAt))).toBeInTheDocument();
+    expect(within(details).getByText("23 days left")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Legend" })).toHaveTextContent(/Your plan now.*Selected to buy/);
+    expect(screen.getByRole("heading", { name: "Renew or change your plan" })).toBeInTheDocument();
+
+    // The featured yearly plan is preselected for purchase - selected, but not labelled current.
+    const year = screen.getByRole("article", { name: "1 Year plan" });
+    expect(year).not.toHaveAttribute("aria-current");
+    expect(within(year).queryByText("Current plan")).toBeNull();
+    expect(within(year).getByRole("button", { name: "Choose 1 Year" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Your next plan, after 1 Month")).toBeInTheDocument();
+
+    await userEvent.click(within(month).getByRole("button", { name: "Renew 1 Month" }));
+    expect(within(month).getByRole("button", { name: "Renew 1 Month" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(month).getByText("Current plan")).toBeInTheDocument();
+  });
+
+  it("a renewal already booked is shown (and no renew button), a cancellation is flagged", () => {
+    const current = period();
+    const booked = { ...period({ id: "p2" }), startAt: current.endAt, endAt: new Date(Date.parse(current.endAt) + 30 * DAY).toISOString() };
+    mine = onPlan(current, { upcoming: [booked] });
+    const { unmount } = render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    const top = summary("1 Month plan");
+    expect(top).toHaveTextContent(`Renewal already booked: ${istDate(booked.startAt)} → ${istDate(booked.endAt)}`);
+    expect(within(top).queryByRole("button", { name: "Renew 1 Month" })).toBeNull();
+    unmount();
+    mine = onPlan(period(), {}, { cancelAtPeriodEnd: true });
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    expect(within(summary("1 Month plan")).getByText("Cancelled")).toBeInTheDocument();
+    expect(summary("1 Month plan")).toHaveTextContent("access continues until it expires");
+  });
+
+  it("the last week is flagged 'Ends soon'; one day reads '1 day left', the last hours 'Ends today'", () => {
+    mine = onPlan(period({ endAt: new Date(Date.now() + DAY - 60_000).toISOString() }));
+    const { unmount } = render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    expect(within(summary("1 Month plan")).getByText("Ends soon")).toBeInTheDocument();
+    expect(within(summary("1 Month plan")).getByLabelText("1 day left")).toBeInTheDocument();
+    unmount();
+    mine = onPlan(period({ endAt: new Date(Date.now() - 1).toISOString() }));
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    expect(within(summary("1 Month plan")).getAllByText("Ends today").length).toBeGreaterThan(0);
+  });
+
+  it("on the free trial, the summary shows the trial; no paid card is labelled and the trial banner is not repeated", () => {
+    const current = period({ planId: "plan_trial", planName: "Free Trial", planCode: "TRIAL", status: "TRIAL", source: "TRIAL" });
+    mine = onPlan(current, {}, { status: "TRIAL" });
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    const top = summary("Free trial");
+    expect(within(top).getAllByText("Free trial").length).toBeGreaterThan(0);
+    expect(within(top).getByText(istDate(current.endAt))).toBeInTheDocument();
+    expect(within(top).getByLabelText("23 days left")).toBeInTheDocument();
+    expect(screen.queryByText("Current plan", { selector: "article *" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Free trial" })).toBeNull();
+    expect(screen.getByText("You're getting")).toBeInTheDocument();
+  });
+
+  it("buying during the trial shows the trial days carried over and the new end date before paying", async () => {
+    const endAt = new Date(Date.now() + 7 * DAY - 60_000).toISOString(); // a little under 7 days left
+    mine = onPlan(period({ planId: "plan_trial", planName: "Free Trial", planCode: "TRIAL", status: "TRIAL", source: "TRIAL", endAt }), {}, { status: "TRIAL" });
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    await userEvent.click(screen.getByRole("button", { name: "Choose 1 Month" }));
+    const note = screen.getByLabelText("Trial days carried over");
+    expect(note).toHaveTextContent("+ 6 days 23 hours from your free trial.");
+    expect(note).toHaveTextContent(`valid until ${istDate(new Date(Date.parse(endAt) + 30 * DAY).toISOString())}`);
+    expect(screen.getByText(/remaining trial days added on top/)).toBeInTheDocument();
+  });
+
+  it("no carry-over note for a paid renewal", async () => {
+    mine = onPlan(period());
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    expect(screen.queryByLabelText("Trial days carried over")).toBeNull();
+  });
+
+  it("a current plan that's no longer offered is still shown in the summary, with a link to manage it", () => {
+    mine = onPlan(period({ planId: "plan_legacy", planName: "Founders 6 Months" }));
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    const top = summary("Founders 6 Months plan");
+    expect(within(top).getByLabelText("23 days left")).toBeInTheDocument();
+    expect(within(top).getByRole("link", { name: "Manage subscription" })).toHaveAttribute("href", "/subscription");
+    expect(screen.queryByRole("article", { name: /your current plan/ })).toBeNull();
+  });
+
+  it("no current plan (none, or expired): nothing is labelled current", () => {
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    expect(screen.queryByText("Current plan")).toBeNull();
+    expect(screen.queryByRole("region", { name: /your current plan/ })).toBeNull();
+    mine = { ...status({ active: false, status: "EXPIRED", planName: null, endsAt: null, daysLeft: 0 }), current: null, history: [period({ status: "EXPIRED" })] };
+    render(<MemoryRouter><PricingPage /></MemoryRouter>);
+    expect(screen.queryByText("Current plan")).toBeNull();
   });
 });
 
@@ -128,6 +311,40 @@ describe("renew prompt and cancellation", () => {
     expect(screen.getByText(/Premium access stops right now/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancel at period end" }));
     expect(cancel).toHaveBeenCalledWith({ mode: "END_OF_PERIOD", reason: null });
+  });
+});
+
+describe("subscription history on My subscription", () => {
+  it("lists past plans with payment status, dates and a working invoice download", async () => {
+    const day = 86_400_000;
+    const at = (d: number) => new Date(Date.now() + d * day).toISOString();
+    mine = {
+      ...status(),
+      history: [
+        { id: "sub_1", planId: "plan_month_1", planName: "1 Month", planCode: "MONTH_1", status: "ACTIVE", source: "PURCHASE", startAt: at(-5), endAt: at(25), renewalReminders: true, cancelledAt: null, amountPaise: 58_882 },
+        { id: "sub_t", planId: "plan_trial", planName: "Free Trial", planCode: "TRIAL", status: "EXPIRED", source: "TRIAL", startAt: at(-12), endAt: at(-5), renewalReminders: true, cancelledAt: null, amountPaise: 0 },
+      ],
+    };
+    myPayments = [
+      { id: "pay_1", planName: "1 Month", status: "PAID", amountPaise: 58_882, currency: "INR", createdAt: at(-5), paidAt: at(-5), receiptNumber: "TB-1", failureReason: null, couponCode: null, period: { id: "sub_1", status: "ACTIVE", startAt: at(-5), endAt: at(25), cancelledAt: null } },
+    ];
+    const receiptDto = { receiptNumber: "TB-1" };
+    loadReceipt.mockReturnValue({ unwrap: () => Promise.resolve(receiptDto) });
+    render(<MemoryRouter><MySubscriptionPage /></MemoryRouter>);
+
+    const history = screen.getByRole("region", { name: "Subscription history" });
+    const rows = within(history).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("1 Month");
+    expect(rows[0]).toHaveTextContent(istDate(at(-5)));
+    expect(rows[0]).toHaveTextContent(istDate(at(25)));
+    expect(within(rows[0]).getByText("Paid")).toBeInTheDocument();
+    expect(rows[1]).toHaveTextContent("Free Trial");
+    expect(within(rows[1]).getByText("Expired")).toBeInTheDocument();
+
+    await userEvent.click(within(history).getByRole("button", { name: "Download invoice TB-1" }));
+    expect(loadReceipt).toHaveBeenCalledWith({ paymentId: "pay_1" });
+    expect(downloadReceiptPdf).toHaveBeenCalledWith(receiptDto);
   });
 });
 

@@ -5420,7 +5420,7 @@ input, select { color-scheme: light; }
   }
 
   .subscription-page .subscription-billing-panel .sb-table {
-    min-width: 560px;
+    min-width: 780px;
   }
 
   .subscription-page .subscription-notices-panel li {
@@ -7377,6 +7377,11 @@ html[data-theme="dark"] .subscription-expirations-heading > span {
   background: #141820;
   color: var(--text-muted);
   border-color: var(--border);
+}
+
+/* Row dividers: the light #edf1f6 shows as bright lines on the dark surface. */
+html[data-theme="dark"] .sb-table td {
+  border-bottom-color: var(--border);
 }
 
 html[data-theme="dark"] :where(table:not(.chart-legend table)) tbody tr:hover,
@@ -9344,3 +9349,65 @@ button {
 .legal-prose a { color: #2962ff; font-weight: 600; text-underline-offset: 2px; }
 .legal-prose-dark a { color: #7aa2ff; }
 .legal-prose strong { font-weight: 700; }
+
+/* Subscription history on phones: each entry becomes a labelled card instead of a six-column table to scroll. */
+@media (max-width: 640px) {
+  .subscription-page .subscription-billing-panel .sb-table.subscription-history-table {
+    display: block;
+    min-width: 0;
+  }
+  .subscription-history-table thead {
+    display: none;
+  }
+  .subscription-history-table tbody {
+    display: block;
+  }
+  .subscription-history-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .85rem 1rem;
+    padding: 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .subscription-history-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .sb-table.subscription-history-table td,
+  .sb-table.subscription-history-table td:first-child,
+  .sb-table.subscription-history-table td:last-child {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .subscription-history-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: .25rem;
+    color: var(--text-faint);
+    font-size: .62rem;
+    font-weight: 750;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .subscription-history-table td:first-child,
+  .subscription-history-table td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .sb-table.subscription-history-table td.num {
+    display: flex;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem;
+    text-align: left;
+  }
+  .sb-table.subscription-history-table td.num::before {
+    display: none;
+  }
+  .sb-table.subscription-history-table td.num .sub {
+    margin-top: 0;
+  }
+  .sb-table.subscription-history-table td.num[data-empty] {
+    display: none;
+  }
+}

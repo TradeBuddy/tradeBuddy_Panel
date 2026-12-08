@@ -8,6 +8,7 @@ import { PlanChooser } from "../features/subscription/components";
 const FAQ = [
   ["Will I be charged automatically?", "No. Every plan is a one-time payment for a fixed period. Nothing renews or debits on its own - we remind you before your plan ends and you renew if you want to."],
   ["What happens if I renew early?", "The new period starts the moment your current one ends, so you never lose paid days."],
+  ["I'm on the free trial - do I lose the days left if I buy now?", "No. A plan bought during the trial starts right away, and the trial time you haven't used is added to the end of it - buy a 30-day plan with 7 trial days left and you get 37 days."],
   ["What happens when my plan ends?", "Premium tools (the Radar, strategy analysis, option chain and new trade tracking) pause. Your settings, watchlist, history and open positions stay - you can still manage and exit anything you hold."],
   ["Can I cancel?", "Yes, any time from My Subscription - either at the end of your period (you keep access until then) or immediately."],
   ["How do I pay, and is it safe?", "Checkout is handled by Razorpay with UPI, cards and netbanking. Card and UPI details never reach TradeBuddy. An invoice is available for every payment."],
@@ -45,7 +46,7 @@ export function PricingPage() {
   const access = mine?.access;
 
   const subtitle = access?.active
-    ? `You're on ${access.status === "TRIAL" ? "the free trial" : access.planName} until ${istDate(access.endsAt)}. ${access.status === "ACTIVE" ? "Renewing now adds a new period that starts when this one ends." : "A paid plan starts right away."}`
+    ? `You're on ${access.status === "TRIAL" ? "the free trial" : access.planName} until ${istDate(access.endsAt)}. ${access.status === "ACTIVE" ? "Renewing now adds a new period that starts when this one ends." : "A paid plan starts right away, and the days left on your trial are added to it."}`
     : access?.status === "EXPIRED"
       ? "Your premium access has ended. Renew to switch the Radar and premium tools back on - your settings and history are kept."
       : "Start free, then choose the plan that suits your trading. Simple pricing in INR, GST added at checkout.";

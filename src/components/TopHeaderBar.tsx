@@ -181,7 +181,9 @@ export function TopHeaderBar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => vo
 
   return (
     <header
-      className={`top-header-bar flex min-h-[60px] shrink-0 items-center border-b px-4 py-2 transition-colors sm:px-6 ${
+      // relative z-30: the light theme's backdrop-blur makes the header its own stacking context, so without a z-index
+      // its dropdowns (account menu, notifications) paint under positioned page content such as the Pricing hero.
+      className={`top-header-bar relative z-30 flex min-h-[60px] shrink-0 items-center border-b px-4 py-2 transition-colors sm:px-6 ${
         dark
           ? "border-[#272c38]/90 bg-[#141820] text-slate-100"
           : "border-slate-300/90 bg-white/95 text-slate-900 shadow-[0_1px_4px_rgba(15,23,42,0.04)] backdrop-blur-sm"

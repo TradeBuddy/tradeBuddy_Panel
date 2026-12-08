@@ -11,6 +11,7 @@ import {
 } from "../../api/connectionApi";
 import type { CentralSlotDto } from "../../api/types";
 import { istDateTime } from "../../api/subscriptionTypes";
+import { PasswordInput } from "../../components/PasswordInput";
 
 const SLOT_NAME: Record<number, string> = { 1: "Primary", 2: "Backup 1", 3: "Backup 2" };
 
@@ -250,10 +251,11 @@ function SlotAppForm({ slot, dark, onDone }: { slot: CentralSlotDto; dark: boole
   return (
     <form onSubmit={submit} className="grid gap-2">
       <input className={input} placeholder="API key" value={apiKey} onChange={(e) => setApiKey(e.target.value)} aria-label={`API key for account ${slot.slot}`} required />
-      <input
-        className={input}
+      <PasswordInput
+        className={`${input} pr-10`}
         placeholder="API secret"
-        type="password"
+        toggleLabel="API secret"
+        autoComplete="off"
         value={apiSecret}
         onChange={(e) => setApiSecret(e.target.value)}
         aria-label={`API secret for account ${slot.slot}`}

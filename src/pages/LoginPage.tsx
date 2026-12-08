@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Loader2, ShieldCheck, TrendingUp } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Loader2, ShieldCheck, TrendingUp } from "lucide-react";
 import { useLoginMutation, useRegisterMutation } from "../api/authApi";
+import { PasswordInput } from "../components/PasswordInput";
+import { PasswordStrength } from "../components/PasswordStrength";
 import { useAppDispatch } from "../app/hooks";
 import { credentialsReceived } from "../features/auth/authSlice";
-import type { ApiErrorShape } from "../api/baseApi";
+import { takeAuthNotice, type ApiErrorShape } from "../api/baseApi";
 import { PRIVACY_PATH, TERMS_PATH } from "../features/legal/legal";
 import dashboardPreviewImg from "../assets/images/img.webp";
 
@@ -28,8 +30,10 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [slide, setSlide] = useState<0 | 1>(0);
+  const location = useLocation();
+  // After a password reset (router state), or when a session was ended by a password change (set on the 401).
+  const [notice] = useState<string | null>(() => (location.state as { notice?: string } | null)?.notice ?? takeAuthNotice());
 
   const [login, loginState] = useLoginMutation();
   const [register, registerState] = useRegisterMutation();
@@ -257,47 +261,49 @@ export function LoginPage() {
               </label>
 
               <div>
-                <label
-                  htmlFor="login-password"
-                  className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200"
-                >
-                  <span>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label htmlFor="login-password" className="text-xs font-bold text-slate-800 dark:text-slate-200">
                     <span className="text-[#2962ff] dark:text-blue-400">*</span>{" "}
                     Password
-                  </span>
-                  {mode === "register" && (
+                  </label>
+                  {mode === "register" ? (
                     <small className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                       8 characters minimum
                     </small>
+                  ) : (
+                    <Link
+                      to="/forgot-password"
+                      state={{ email: email.trim() }}
+                      className="text-[11px] font-bold text-[#2962ff] no-underline hover:underline dark:text-blue-400"
+                    >
+                      Forgot password?
+                    </Link>
                   )}
-                </label>
-                <div className="relative">
-                  <input
-                    id="login-password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    minLength={mode === "register" ? 8 : undefined}
-                    className="h-11 w-full rounded-xl border border-slate-300/90 bg-slate-50/70 pl-3.5 pr-10 text-xs font-medium text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-[#2962ff] focus:bg-white focus:ring-4 focus:ring-[#2962ff]/10 dark:border-[#2c3446] dark:bg-[#0e1118] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-[#5b8dff] dark:focus:bg-[#0b0e14]"
-                  />
-                  <button
-                    type="button"
-                    aria-label={
-                      showPassword ? "Hide password" : "Show password"
-                    }
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-[#1e2432] dark:hover:text-slate-200"
-                  >
-                    {showPassword ? (
-                      <EyeOff size={15} aria-hidden />
-                    ) : (
-                      <Eye size={15} aria-hidden />
-                    )}
-                  </button>
                 </div>
+                <PasswordInput
+                  id="login-password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={mode === "register" ? 8 : undefined}
+                  autoComplete={mode === "register" ? "new-password" : "current-password"}
+                  aria-describedby={mode === "register" ? "register-password-strength" : undefined}
+                  className="h-11 w-full rounded-xl border border-slate-300/90 bg-slate-50/70 pl-3.5 pr-10 text-xs font-medium text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-[#2962ff] focus:bg-white focus:ring-4 focus:ring-[#2962ff]/10 dark:border-[#2c3446] dark:bg-[#0e1118] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-[#5b8dff] dark:focus:bg-[#0b0e14]"
+                />
+                {mode === "register" && (
+                  <PasswordStrength id="register-password-strength" password={password} userInputs={[name, email]} />
+                )}
               </div>
+
+              {notice && !error && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-semibold text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-200"
+                >
+                  {notice}
+                </div>
+              )}
 
               {error && (
                 <div
