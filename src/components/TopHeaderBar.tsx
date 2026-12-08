@@ -11,11 +11,13 @@ import {
   Moon,
   Radio,
   Search,
+  ShieldCheck,
   Sun,
   WifiOff,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
+import { useGetPinStatusQuery } from "../api/authApi";
 import { useGetTradeAlertsQuery } from "../api/tradeAlertsApi";
 import { useGetPreferencesQuery } from "../api/opportunityApi";
 import { useGetRadarTopOpportunitiesQuery } from "../api/radarApi";
@@ -24,6 +26,7 @@ import { loggedOut } from "../features/auth/authSlice";
 import { useAppTheme } from "../features/theme/ThemeProvider";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
+import { PinSettingsDialog } from "./PinSettingsDialog";
 import { UNREAD_ALERTS_ARGS } from "./NotificationCenter";
 
 function isNseSessionOpenIST(): boolean {
@@ -100,6 +103,7 @@ export function TopHeaderBar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => vo
   const user = useAppSelector((state) => state.auth.user);
   const isAdmin = useIsAdmin();
   const { data: preferences } = useGetPreferencesQuery(undefined, { skip: !isAuthenticated || isAdmin });
+  const { data: pinStatus } = useGetPinStatusQuery(undefined, { skip: !isAuthenticated });
   const { data: unreadAlerts } = useGetTradeAlertsQuery(UNREAD_ALERTS_ARGS, { skip: !isAuthenticated || isAdmin });
   const { data: restRadarSummary } = useGetRadarTopOpportunitiesQuery(undefined, { skip: !isAuthenticated || isAdmin });
 
@@ -107,6 +111,7 @@ export function TopHeaderBar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => vo
   const [searchFocused, setSearchFocused] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
@@ -442,6 +447,40 @@ export function TopHeaderBar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => vo
                     <span>Change password</span>
                   </button>
 
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setPinDialogOpen(true);
+                    }}
+                    className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border-0 bg-transparent px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                      dark
+                        ? "text-slate-200 hover:bg-[#1f2533] hover:text-white"
+                        : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <ShieldCheck size={14} className={dark ? "text-emerald-400" : "text-emerald-600"} aria-hidden />
+                      <span>{pinStatus?.pinSet ? "Change sign-in PIN" : "Set sign-in PIN"}</span>
+                    </span>
+                    {pinStatus && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                          pinStatus.pinSet
+                            ? dark
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-emerald-100 text-emerald-700"
+                            : dark
+                              ? "bg-amber-500/15 text-amber-300"
+                              : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
+                        {pinStatus.pinSet ? "On" : "Off"}
+                      </span>
+                    )}
+                  </button>
+
                   <div className={`my-0.5 h-px ${dark ? "bg-[#272c38]" : "bg-slate-100"}`} role="separator" />
 
                   <button
@@ -470,6 +509,14 @@ export function TopHeaderBar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => vo
       <ChangePasswordDialog
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
+        userName={user?.name || (isAdmin ? "Administrator" : "Trader")}
+        userEmail={user?.email}
+        dark={dark}
+      />
+
+      <PinSettingsDialog
+        open={pinDialogOpen}
+        onClose={() => setPinDialogOpen(false)}
         userName={user?.name || (isAdmin ? "Administrator" : "Trader")}
         userEmail={user?.email}
         dark={dark}

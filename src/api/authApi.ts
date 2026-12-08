@@ -1,6 +1,9 @@
 import { baseApi } from "./baseApi";
 import type { AuthResponse } from "./types";
 
+export interface PinChallenge { pinRequired: true; pinToken: string; pinLength: number; expiresAt: string; user: { name: string | null; email: string } }
+export interface PinStatus { pinSet: boolean; pinSetAt: string | null; pinLength: number; lockedUntil: string | null }
+
 export interface RegisterInput {
   email: string;
   password: string;
@@ -32,8 +35,19 @@ export const authApi = baseApi.injectEndpoints({
     register: builder.mutation<AuthResponse, RegisterInput>({
       query: (body) => ({ url: "/auth/register", method: "POST", body }),
     }),
-    login: builder.mutation<AuthResponse, LoginInput>({
+    login: builder.mutation<AuthResponse | PinChallenge, LoginInput>({
       query: (body) => ({ url: "/auth/login", method: "POST", body }),
+    }),
+    completePinLogin: builder.mutation<AuthResponse, { pinToken: string; pin: string }>({
+      query: (body) => ({ url: "/auth/login/pin", method: "POST", body }),
+    }),
+    getPinStatus: builder.query<PinStatus, void>({
+      query: () => "/auth/pin",
+      providesTags: ["Pin"],
+    }),
+    setPin: builder.mutation<PinStatus, { pin: string; currentPin?: string }>({
+      query: (body) => ({ url: "/auth/pin", method: "POST", body }),
+      invalidatesTags: ["Pin", "Onboarding"],
     }),
     acknowledgeRisk: builder.mutation<AcknowledgeRiskResponse, void>({
       query: () => ({ url: "/auth/acknowledge-risk", method: "POST" }),
@@ -57,6 +71,9 @@ export const authApi = baseApi.injectEndpoints({
 export const {
   useRegisterMutation,
   useLoginMutation,
+  useCompletePinLoginMutation,
+  useGetPinStatusQuery,
+  useSetPinMutation,
   useAcknowledgeRiskMutation,
   useChangePasswordMutation,
   useForgotPasswordMutation,

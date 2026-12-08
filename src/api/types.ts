@@ -7,11 +7,12 @@ export interface AuthenticatedUser {
 }
 
 export type OnboardingStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
-export type OnboardingStep = "WELCOME" | "SUBSCRIPTION" | "UPSTOX_CONNECTION" | "SETTINGS" | "COMPLETED";
+export type OnboardingStep = "WELCOME" | "SECURITY_PIN" | "SUBSCRIPTION" | "UPSTOX_CONNECTION" | "SETTINGS" | "COMPLETED";
 
 export interface OnboardingStateDto {
   onboardingStatus: OnboardingStatus;
   onboardingStep: OnboardingStep;
+  pinSet?: boolean;
   upstoxConnectionStatus: BrokerConnectionStatus | "NOT_CONNECTED";
   /** The central Upstox account is connected - live data without connecting your own. */
   centralLiveData?: boolean;

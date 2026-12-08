@@ -201,6 +201,7 @@ export const baseApi = createApi({
     "EngineAdmin",
     "FuturesPaper",
     "FuturesBacktest",
+    "Pin",
   ],
   endpoints: () => ({}),
 });

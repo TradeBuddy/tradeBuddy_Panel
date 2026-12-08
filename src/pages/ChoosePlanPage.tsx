@@ -78,7 +78,7 @@ export function OnboardingPlanPage() {
   const { refetch } = useGetOnboardingStateQuery();
   const next = async () => {
     const result = await refetch();
-    navigate(pathFor(result.data?.onboardingStep ?? "UPSTOX_CONNECTION"), { replace: true });
+    navigate(pathFor(result.data?.onboardingStep ?? "UPSTOX_CONNECTION"), { replace: true, state: { onboardingStarted: true } });
   };
   // Already has a trial or plan (e.g. came back to this page): straight on to the next step.
   useEffect(() => {

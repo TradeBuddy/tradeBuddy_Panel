@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { TradeAlertSettings } from "../components/TradeAlertSettings";
+import { SignInPinForm } from "../components/PinSettingsDialog";
+import { useGetPinStatusQuery } from "../api/authApi";
 import { localSettingsFrom } from "../features/settings/useServerSettingsSync";
 import { RADAR_STOCKS_ANCHOR, RadarStocksSettings } from "../features/radar/StockSelector";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
@@ -54,7 +56,7 @@ interface PreferenceSnapshot {
   notifications: NotificationPrefs;
 }
 
-type ConfigTab = "profile" | "radar" | "alerts" | "all";
+type ConfigTab = "profile" | "radar" | "alerts" | "security" | "all";
 
 function SectionCard({
   id,
@@ -229,11 +231,12 @@ export function PreferencesPage() {
   const user = useAppSelector((state) => state.auth.user);
   const localSettings = useAppSelector((state) => state.localSettings);
   const { data, isLoading, isError: preferencesFailedToLoad } = useGetPreferencesQuery();
+  const { data: pinStatus } = useGetPinStatusQuery();
   const { data: timeframeProfiles } = useGetTimeframeProfilesQuery();
   const [updatePreferences, updateState] = useUpdatePreferencesMutation();
 
   const [activeTab, setActiveTab] = useState<ConfigTab>(() =>
-    hash === `#${RADAR_STOCKS_ANCHOR}` ? "radar" : "profile"
+    hash === `#${RADAR_STOCKS_ANCHOR}` ? "radar" : hash === "#security" || hash === "#pin" ? "security" : "profile"
   );
   const [traderType, setTraderType] = useState<TraderType | null>(null);
   const [riskLevel, setRiskLevel] = useState<RiskLevel>("MODERATE");
@@ -257,6 +260,8 @@ export function PreferencesPage() {
   useEffect(() => {
     if (hash === `#${RADAR_STOCKS_ANCHOR}`) {
       setActiveTab("radar");
+    } else if (hash === "#security" || hash === "#pin") {
+      setActiveTab("security");
     }
   }, [hash]);
 
@@ -367,6 +372,7 @@ export function PreferencesPage() {
   const showProfile = activeTab === "profile" || activeTab === "all";
   const showRadar = activeTab === "radar" || activeTab === "all";
   const showAlerts = activeTab === "alerts" || activeTab === "all";
+  const showSecurity = activeTab === "security" || activeTab === "all";
 
   return (
     <div
@@ -494,7 +500,7 @@ export function PreferencesPage() {
           </header>
 
           {/* Zone 1B: Radar-Style Tactile Workspace Mode Switcher (replaces tedious 5-screen scroll!) */}
-          <div className="preferences-section-tabs relative z-10 grid grid-cols-1 gap-3 md:grid-cols-3" role="tablist" aria-label="Configuration sections">
+          <div className="preferences-section-tabs relative z-10 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4" role="tablist" aria-label="Configuration sections">
             {[
               {
                 key: "profile" as const,
@@ -519,6 +525,14 @@ export function PreferencesPage() {
                 subtitle: `${enabledNotifCount} of 4 opportunity alerts active`,
                 detail: "Sound, Telegram, Webhook & thresholds",
                 tone: "indigo",
+              },
+              {
+                key: "security" as const,
+                icon: ShieldCheck,
+                title: "Security & Sign-in PIN",
+                subtitle: pinStatus ? (pinStatus.pinSet ? "4-digit PIN active" : "Sign-in PIN not set") : "4-digit login PIN",
+                detail: "Set or update your quick verification PIN",
+                tone: "emerald",
               },
             ].map((item) => {
               const Icon = item.icon;
@@ -1166,7 +1180,24 @@ export function PreferencesPage() {
                 </SectionCard>
               </div>
 
-              {/* Bottom Save Strip (Synced across all tabs) */}
+              {/* TAB 4: SECURITY & SIGN-IN PIN */}
+              <div className={`preferences-security-content ${showSecurity ? "flex flex-col gap-5" : "hidden"}`}>
+                <SectionCard
+                  id="sec-pin"
+                  icon={ShieldCheck}
+                  iconTone={dark ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400" : "border-emerald-200 bg-emerald-50 text-emerald-600"}
+                  eyebrow="Account security"
+                  title="4-digit sign-in PIN"
+                  description="Add a quick second-step PIN when signing in with your password on any device."
+                  dark={dark}
+                  accentLine
+                >
+                  <SignInPinForm dark={dark} />
+                </SectionCard>
+              </div>
+
+              {/* Bottom Save Strip (Synced across preference tabs) */}
+              {(showProfile || showRadar || showAlerts) && (
               <div
                 className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-3.5 ${
                   dark ? "border-[#272c38]/90 bg-[#171b24]" : "border-slate-300/80 bg-white shadow-sm"
@@ -1206,6 +1237,7 @@ export function PreferencesPage() {
                   {updateState.isLoading ? "Saving…" : "Save changes"}
                 </button>
               </div>
+              )}
             </div>
 
             {/* Right Sticky Profile Intelligence Rail (Matches Dashboard & Radar Right Rails) */}

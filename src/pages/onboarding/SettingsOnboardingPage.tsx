@@ -79,6 +79,7 @@ export function SettingsOnboardingPage() {
   const [update, updateState] = useUpdatePreferencesMutation();
   const [complete, completeState] = useCompleteSettingsMutation();
   const [done, setDone] = useState(false);
+  const [activeStep, setActiveStep] = useState(1);
 
   // "Stocks" market: every tracked stock, or only the ones picked here - saved as the radar stock selection.
   const stocksOn = localSettings.preferredMarkets.includes("STOCKS");
@@ -210,7 +211,7 @@ export function SettingsOnboardingPage() {
             </p>
             <button
               type="button"
-              onClick={() => navigate("/")}
+              onClick={() => navigate("/welcome-back")}
               className="mt-6 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border-0 bg-[#2962ff] px-6 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-blue-700"
             >
               Go to Dashboard <ArrowRight size={16} aria-hidden />
@@ -222,6 +223,7 @@ export function SettingsOnboardingPage() {
   }
 
   const saving = updateState.isLoading || completeState.isLoading || selectionSaving;
+  const stepCount = STRATEGY_PREFERENCES_ENABLED ? 5 : 4;
   const profile = TRADER_PROFILES.find((item) => item.value === traderType) ?? null;
   const riskTitle = RISK_OPTIONS.find((item) => item.value === risk)?.title ?? risk;
   const maxRiskTitle = MAX_RISK_OPTIONS.find((item) => item.value === localSettings.maxRisk)?.title ?? localSettings.maxRisk;
@@ -234,6 +236,14 @@ export function SettingsOnboardingPage() {
 
   return (
     <OnboardingShell wide>
+      <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-[#272c38] dark:bg-[#171b24]">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div><p className={`m-0 text-[11px] font-extrabold uppercase tracking-[.14em] ${dark ? "text-blue-300" : "text-blue-700"}`}>Your setup · Step {activeStep} of {stepCount}</p><p className={`m-0 mt-1 text-sm font-bold ${strong}`}>A few quick choices make your workspace yours.</p></div>
+          <span className={`text-xs font-semibold ${muted}`}>{Math.round(activeStep / stepCount * 100)}%</span>
+        </div>
+        <div className={`h-1.5 overflow-hidden rounded-full ${dark ? "bg-[#252b38]" : "bg-slate-100"}`}><div className="h-full rounded-full bg-gradient-to-r from-[#2962ff] to-emerald-400 transition-all" style={{ width: `${activeStep / stepCount * 100}%` }} /></div>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{["Style", "Risk", ...(STRATEGY_PREFERENCES_ENABLED ? ["Strategies"] : []), "Markets", "Alerts"].map((label, index) => <button key={label} type="button" onClick={() => setActiveStep(index + 1)} className={`rounded-lg border px-2 py-2 text-[11px] font-bold transition ${activeStep === index + 1 ? "border-[#2962ff] bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" : dark ? "border-[#272c38] text-slate-400" : "border-slate-200 text-slate-500"}`}>{index + 1}. {label}</button>)}</div>
+      </div>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-3.5">
           {/* Intro */}
@@ -249,7 +259,7 @@ export function SettingsOnboardingPage() {
           </header>
 
           {/* 1. Trading style */}
-          <Section n={1} icon={Compass} title="Your trading style" hint="Sets your default chart timeframe and how setups are scored for you." dark={dark}>
+          <Section n={1} icon={Compass} title="Your trading style" hint="Sets your default chart timeframe and how setups are scored for you." dark={dark} activeStep={activeStep}>
             <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
               {TRADER_PROFILES.map((item) => {
                 const active = traderType === item.value;
@@ -285,7 +295,7 @@ export function SettingsOnboardingPage() {
           </Section>
 
           {/* 2. Risk profile */}
-          <Section n={2} icon={ShieldCheck} title="Risk profile" hint="Your default risk posture for position sizing and setup scoring." dark={dark}>
+          <Section n={2} icon={ShieldCheck} title="Risk profile" hint="Your default risk posture for position sizing and setup scoring." dark={dark} activeStep={activeStep}>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {RISK_OPTIONS.map(({ value, title, description, icon: Icon }) => {
                 const active = risk === value;
@@ -316,7 +326,7 @@ export function SettingsOnboardingPage() {
 
           {/* Optional preferred strategies (feature-flagged) */}
           {STRATEGY_PREFERENCES_ENABLED && (
-            <Section n={3} icon={Layers} title="Preferred strategies" hint="Select any option strategies that interest you." dark={dark}>
+            <Section n={3} icon={Layers} title="Preferred strategies" hint="Select any option strategies that interest you." dark={dark} activeStep={activeStep}>
               {loadingStrategies ? (
                 <div className={`py-6 text-center text-xs ${muted}`}>Loading available strategies…</div>
               ) : strategiesError ? (
@@ -355,6 +365,7 @@ export function SettingsOnboardingPage() {
             title="Markets & filters"
             hint="What the radar scans, and which setups it keeps out of your way."
             dark={dark}
+            activeStep={activeStep}
           >
             <div className="flex flex-wrap items-center gap-2">
               {MARKETS.map(({ value, title, description }) => {
@@ -467,6 +478,7 @@ export function SettingsOnboardingPage() {
             title="Alerts"
             hint="Choose which events raise an alert in your workspace."
             dark={dark}
+            activeStep={activeStep}
           >
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
               {NOTIFICATIONS.map(({ value, title, description, icon: Icon }) => {
@@ -529,13 +541,14 @@ export function SettingsOnboardingPage() {
               )}
               <button
                 type="button"
-                disabled={loadingStrategies || strategiesError || saving || needsStockPick}
-                onClick={submit}
+                disabled={loadingStrategies || strategiesError || saving || (needsStockPick && activeStep === (STRATEGY_PREFERENCES_ENABLED ? 4 : 3))}
+                onClick={() => activeStep < stepCount ? setActiveStep(activeStep + 1) : submit()}
                 className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-0 bg-[#2962ff] px-6 py-3 text-sm font-extrabold text-white shadow-[0_10px_24px_-8px_rgba(41,98,255,0.6)] transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
               >
-                {saving ? "Saving…" : "Save & Continue"}
+                {saving ? "Saving…" : activeStep < stepCount ? "Continue" : "Save & finish setup"}
                 <ArrowRight size={16} aria-hidden />
               </button>
+              {activeStep > 1 && <button type="button" onClick={() => setActiveStep(activeStep - 1)} className={`mt-2 w-full rounded-xl border bg-transparent px-5 py-2.5 text-xs font-bold ${dark ? "border-[#303849] text-slate-300" : "border-slate-200 text-slate-600"}`}>Back</button>}
               {needsStockPick ? (
                 <p className={`m-0 mt-2.5 text-center text-[11px] font-semibold ${dark ? "text-amber-300" : "text-amber-700"}`}>
                   Pick at least one stock, or choose &ldquo;All stocks&rdquo;.
@@ -553,10 +566,11 @@ export function SettingsOnboardingPage() {
   );
 }
 
-function Section({ n, icon: Icon, title, hint, dark, children }: { n: number; icon: LucideIcon; title: string; hint: string; dark: boolean; children: ReactNode }) {
+function Section({ n, icon: Icon, title, hint, dark, children, activeStep }: { n: number; icon: LucideIcon; title: string; hint: string; dark: boolean; children: ReactNode; activeStep: number }) {
   return (
     <section
       aria-labelledby={`pref-section-${n}`}
+      hidden={n !== activeStep}
       className={`rounded-2xl border p-4 sm:p-5 ${
         dark ? "border-[#272c38] bg-[#171b24] shadow-[0_14px_30px_-16px_rgba(0,0,0,0.85)]" : "border-slate-200 bg-white shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08)]"
       }`}

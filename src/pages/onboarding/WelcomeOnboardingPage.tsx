@@ -63,7 +63,7 @@ export function WelcomeOnboardingPage() {
     if (!accepted) return;
     try {
       const state = await start({ termsVersion: TERMS_VERSION }).unwrap();
-      navigate(pathFor(state.onboardingStep));
+      navigate(pathFor(state.onboardingStep), { replace: true, state: { onboardingStarted: true } });
     } catch {
       /* rendered below */
     }

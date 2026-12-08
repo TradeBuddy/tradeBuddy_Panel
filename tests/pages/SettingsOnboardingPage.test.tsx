@@ -64,11 +64,18 @@ beforeEach(() => {
 });
 
 describe("SettingsOnboardingPage", () => {
-  it("shows the numbered sections and a live summary of the choices", async () => {
+  it("shows the stepped sections and a live summary of the choices", async () => {
     renderPage();
-    for (const name of ["Your trading style", "Risk profile", "Markets & filters", "Alerts"]) {
+    for (const [step, name] of [
+      [/1\. Style/, "Your trading style"],
+      [/2\. Risk/, "Risk profile"],
+      [/3\. Markets/, "Markets & filters"],
+      [/4\. Alerts/, "Alerts"],
+    ] as const) {
+      await userEvent.click(screen.getByRole("button", { name: step }));
       expect(screen.getByRole("heading", { name })).toBeTruthy();
     }
+    await userEvent.click(screen.getByRole("button", { name: /1\. Style/ }));
     expect(summary().getByText("Not chosen yet")).toBeTruthy();
     expect(summary().getByText("2 of 4 on")).toBeTruthy();
 
@@ -79,6 +86,7 @@ describe("SettingsOnboardingPage", () => {
 
   it("alerts are switches that toggle the setting", async () => {
     renderPage();
+    await userEvent.click(screen.getByRole("button", { name: /4\. Alerts/ }));
     const sw = screen.getByRole("switch", { name: /Status changed/ });
     expect(sw.getAttribute("aria-checked")).toBe("false");
     await userEvent.click(sw);
@@ -88,8 +96,10 @@ describe("SettingsOnboardingPage", () => {
   it("saves every preference, completes setup and shows the done screen", async () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: /Intraday Trader/ }));
+    await userEvent.click(screen.getByRole("button", { name: /2\. Risk/ }));
     await userEvent.click(screen.getByRole("button", { name: /Prioritize capital protection/ }));
-    await userEvent.click(screen.getByRole("button", { name: /Save & Continue/ }));
+    await userEvent.click(screen.getByRole("button", { name: /4\. Alerts/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Save & finish setup/ }));
 
     expect(mocks.update).toHaveBeenCalledWith(
       expect.objectContaining({ traderType: "INTRADAY_TRADER", riskLevel: "CONSERVATIVE", preferredMarkets: ["NIFTY"], minConfidence: 70, maxRisk: "MODERATE" })
@@ -101,10 +111,11 @@ describe("SettingsOnboardingPage", () => {
   it("with Stocks selected, choose particular stocks - saved with the index markets so they still show", async () => {
     mocks.settings.preferredMarkets = ["NIFTY", "STOCKS"];
     renderPage();
+    await userEvent.click(screen.getByRole("button", { name: /3\. Markets/ }));
     expect(screen.getByRole("radio", { name: /All stocks \(3\)/ }).getAttribute("aria-checked")).toBe("true");
 
     await userEvent.click(screen.getByRole("radio", { name: /Choose stocks/ }));
-    expect(screen.getByRole("button", { name: /Save & Continue/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Continue/ })).toBeDisabled();
     expect(screen.getAllByText(/Pick at least one stock/).length).toBeGreaterThan(0);
 
     await userEvent.type(screen.getByRole("searchbox", { name: "Search stocks" }), "tcs");
@@ -112,7 +123,8 @@ describe("SettingsOnboardingPage", () => {
     expect(screen.getByRole("button", { name: "Remove TCS" })).toBeTruthy();
     expect(summary().getByText("NIFTY, Stocks (1 picked)")).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("button", { name: /Save & Continue/ }));
+    await userEvent.click(screen.getByRole("button", { name: /4\. Alerts/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Save & finish setup/ }));
     expect(mocks.saveSelection).toHaveBeenCalledWith({ mode: "CUSTOM", instrumentKeys: ["EQ|TCS", "IDX|NIFTY"] });
     expect(mocks.complete).toHaveBeenCalled();
   });
@@ -120,8 +132,10 @@ describe("SettingsOnboardingPage", () => {
   it("without Stocks, an old custom stock list goes back to all - it would otherwise hide the chosen indices", async () => {
     mocks.selection = { ...mocks.selection, mode: "CUSTOM", instrumentKeys: ["EQ|TCS"] };
     renderPage();
+    await userEvent.click(screen.getByRole("button", { name: /3\. Markets/ }));
     expect(screen.queryByRole("radio", { name: /Choose stocks/ })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /Save & Continue/ }));
+    await userEvent.click(screen.getByRole("button", { name: /4\. Alerts/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Save & finish setup/ }));
     expect(mocks.saveSelection).toHaveBeenCalledWith({ mode: "ALL", instrumentKeys: [] });
     mocks.selection = { ...mocks.selection, mode: "ALL", instrumentKeys: [] };
   });

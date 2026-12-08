@@ -9,6 +9,7 @@ import { LiveDataGate } from "./components/LiveDataGate";
 import { useMarketSocket } from "./features/market/useMarketSocket";
 import { useRadarSocket } from "./features/radar/useRadarSocket";
 import { LoginPage } from "./pages/LoginPage";
+import { WelcomeBackPage } from "./pages/WelcomeBackPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { MarketWatchPage } from "./pages/MarketWatchPage";
 import { InstrumentDetailPage } from "./pages/InstrumentDetailPage";
@@ -37,6 +38,7 @@ import { AdminSignalsPage } from "./pages/AdminSignalsPage";
 import { AdminUserDetailPage } from "./pages/AdminUserDetailPage";
 import { OnboardingRouteGuard } from "./components/OnboardingRouteGuard";
 import { WelcomeOnboardingPage } from "./pages/onboarding/WelcomeOnboardingPage";
+import { PinOnboardingPage } from "./pages/onboarding/PinOnboardingPage";
 import { SettingsOnboardingPage } from "./pages/onboarding/SettingsOnboardingPage";
 import { OiChainProvider } from "./features/oiChain/OiChainProvider";
 import { PricingPage } from "./pages/PricingPage";
@@ -83,7 +85,7 @@ function RoleScope({ isAdmin, children }: { isAdmin: boolean; children: ReactEle
   const { pathname } = useLocation();
   const isAuthenticated = Boolean(getToken());
   // Terms of Use and Privacy Policy are public - readable by anyone, any role.
-  if (isLegalPath(pathname) || isAccountRecoveryPath(pathname)) return children;
+  if (isLegalPath(pathname) || isAccountRecoveryPath(pathname) || pathname === "/welcome-back") return children;
   if (isAdmin && !isAdminPath(pathname) && pathname !== "/login") return <Navigate to="/admin" replace />;
   if (isAuthenticated && !isAdmin && isAdminPath(pathname)) return <Navigate to="/" replace />;
   return children;
@@ -95,7 +97,7 @@ const isAccountRecoveryPath = (pathname: string) => pathname === "/forgot-passwo
 /** Authentication and onboarding screens must not inherit the desktop app chrome. */
 function RouteChrome({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const bareRoute = pathname === "/login" || isAccountRecoveryPath(pathname) || pathname.startsWith("/onboarding/") || isLegalPath(pathname);
+  const bareRoute = pathname === "/login" || pathname === "/welcome-back" || isAccountRecoveryPath(pathname) || pathname.startsWith("/onboarding/") || isLegalPath(pathname);
   return <div className={bareRoute ? "route-chrome-bare" : undefined}>{children}</div>;
 }
 
@@ -131,6 +133,7 @@ export default function App() {
               <RoleScope isAdmin={isAdmin}>
               <Routes>
               <Route path="/login" element={getToken() ? <Navigate to="/onboarding/welcome" replace /> : <LoginPage />} />
+              <Route path="/welcome-back" element={<ProtectedRoute><WelcomeBackPage /></ProtectedRoute>} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               {/* Pricing is open signed out too; billing stays reachable after a subscription ends. */}
@@ -223,6 +226,7 @@ export default function App() {
                 }
               />
               <Route path="/onboarding/welcome" element={<ProtectedRoute><OnboardingRouteGuard><WelcomeOnboardingPage /></OnboardingRouteGuard></ProtectedRoute>} />
+              <Route path="/onboarding/security-pin" element={<ProtectedRoute><OnboardingRouteGuard><PinOnboardingPage /></OnboardingRouteGuard></ProtectedRoute>} />
               <Route path="/onboarding/subscription" element={<ProtectedRoute><OnboardingRouteGuard><OnboardingPlanPage /></OnboardingRouteGuard></ProtectedRoute>} />
               <Route path="/onboarding/upstox" element={<Navigate to="/onboarding/settings" replace />} />
               <Route path="/onboarding/settings" element={<ProtectedRoute><OnboardingRouteGuard><SettingsOnboardingPage /></OnboardingRouteGuard></ProtectedRoute>} />

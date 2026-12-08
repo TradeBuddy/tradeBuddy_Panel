@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Loader2, ShieldCheck, TrendingUp } from "lucide-react";
-import { useLoginMutation, useRegisterMutation } from "../api/authApi";
+import { useLoginMutation, useRegisterMutation, useCompletePinLoginMutation } from "../api/authApi";
 import { PasswordInput } from "../components/PasswordInput";
 import { PasswordStrength } from "../components/PasswordStrength";
+import { SegmentedPinInput } from "../components/SegmentedPinInput";
 import { useAppDispatch } from "../app/hooks";
 import { credentialsReceived } from "../features/auth/authSlice";
 import { takeAuthNotice, type ApiErrorShape } from "../api/baseApi";
+import { useAppTheme } from "../features/theme/ThemeProvider";
 import { PRIVACY_PATH, TERMS_PATH } from "../features/legal/legal";
 import dashboardPreviewImg from "../assets/images/img.webp";
 
@@ -26,10 +28,13 @@ const SLIDES = [
 ] as const;
 
 export function LoginPage() {
+  const { dark } = useAppTheme();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [pin, setPin] = useState("");
+  const [pinToken, setPinToken] = useState<string | null>(null);
   const [slide, setSlide] = useState<0 | 1>(0);
   const location = useLocation();
   // After a password reset (router state), or when a session was ended by a password change (set on the 401).
@@ -37,25 +42,38 @@ export function LoginPage() {
 
   const [login, loginState] = useLoginMutation();
   const [register, registerState] = useRegisterMutation();
+  const [completePinLogin, pinLoginState] = useCompletePinLoginMutation();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
 
-  const isLoading = loginState.isLoading || registerState.isLoading;
-  const error = (loginState.error ?? registerState.error) as
+  const isLoading = loginState.isLoading || registerState.isLoading || pinLoginState.isLoading;
+  const error = (pinLoginState.error ?? loginState.error ?? registerState.error) as
     | ApiErrorShape
     | undefined;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
 
-    const result =
-      mode === "login"
-        ? await login({ email, password })
-        : await register({ email, password, name: name || undefined });
+    if (pinToken) {
+      const result = await completePinLogin({ pinToken, pin });
+      if ("data" in result && result.data) {
+        dispatch(credentialsReceived(result.data));
+        navigate("/welcome-back");
+      }
+      return;
+    }
+
+    const result = mode === "login"
+      ? await login({ email, password })
+      : await register({ email, password, name: name || undefined });
 
     if ("data" in result && result.data) {
+      if ("pinRequired" in result.data) {
+        setPinToken(result.data.pinToken);
+        return;
+      }
       dispatch(credentialsReceived(result.data));
-      navigate(mode === "register" ? "/onboarding/welcome" : "/");
+      navigate(mode === "register" ? "/onboarding/welcome" : "/welcome-back");
     }
   };
 
@@ -227,7 +245,7 @@ export function LoginPage() {
             </div>
 
             <div className="mt-7 flex flex-col gap-4">
-              {mode === "register" && (
+              {!pinToken && mode === "register" && (
                 <label className="block">
                   <span className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
                     <span>Your name</span>
@@ -245,7 +263,7 @@ export function LoginPage() {
                 </label>
               )}
 
-              <label className="block">
+              {!pinToken && <label className="block">
                 <span className="mb-1.5 block text-xs font-bold text-slate-800 dark:text-slate-200">
                   <span className="text-[#2962ff] dark:text-blue-400">*</span>{" "}
                   Email address
@@ -258,9 +276,9 @@ export function LoginPage() {
                   required
                   className="h-11 w-full rounded-xl border border-slate-300/90 bg-slate-50/70 px-3.5 text-xs font-medium text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-[#2962ff] focus:bg-white focus:ring-4 focus:ring-[#2962ff]/10 dark:border-[#2c3446] dark:bg-[#0e1118] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-[#5b8dff] dark:focus:bg-[#0b0e14]"
                 />
-              </label>
+              </label>}
 
-              <div>
+              {!pinToken && <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label htmlFor="login-password" className="text-xs font-bold text-slate-800 dark:text-slate-200">
                     <span className="text-[#2962ff] dark:text-blue-400">*</span>{" "}
@@ -294,7 +312,19 @@ export function LoginPage() {
                 {mode === "register" && (
                   <PasswordStrength id="register-password-strength" password={password} userInputs={[name, email]} />
                 )}
-              </div>
+              </div>}
+
+              {pinToken && (
+                <SegmentedPinInput
+                  id="login-pin"
+                  label="Enter your 4-digit sign-in PIN"
+                  value={pin}
+                  onChange={setPin}
+                  dark={dark}
+                  autoFocus
+                  autoComplete="one-time-code"
+                />
+              )}
 
               {notice && !error && (
                 <div
@@ -305,6 +335,7 @@ export function LoginPage() {
                 </div>
               )}
 
+              {pinToken && <button type="button" onClick={() => { setPinToken(null); setPin(""); }} className="mx-auto border-0 bg-transparent text-xs font-semibold text-[#2962ff]">Back to password</button>}
               {error && (
                 <div
                   role="alert"
@@ -316,7 +347,7 @@ export function LoginPage() {
 
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || (Boolean(pinToken) && pin.length !== 4)}
                 className="mt-1 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-[#2962ff] px-5 text-xs font-extrabold text-white shadow-[0_10px_24px_-6px_rgba(41,98,255,0.58)] transition hover:bg-[#1e53e5] disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {isLoading && (
@@ -324,9 +355,7 @@ export function LoginPage() {
                 )}
                 {isLoading
                   ? "Please wait…"
-                  : mode === "login"
-                    ? "Log in"
-                    : "Create account"}
+                  : pinToken ? "Verify PIN" : mode === "login" ? "Log in" : "Create account"}
               </button>
             </div>
           </form>

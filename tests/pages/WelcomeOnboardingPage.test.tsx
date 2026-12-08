@@ -51,6 +51,9 @@ describe("WelcomeOnboardingPage", () => {
     await userEvent.click(button);
 
     expect(mocks.start).toHaveBeenCalledWith({ termsVersion: TERMS_VERSION });
-    expect(mocks.navigate).toHaveBeenCalledWith("/onboarding/settings");
+    expect(mocks.navigate).toHaveBeenCalledWith("/onboarding/settings", {
+      replace: true,
+      state: { onboardingStarted: true },
+    });
   });
 });
