@@ -46,6 +46,7 @@ import { ChoosePlanPage, OnboardingPlanPage, RequirePlan } from "./pages/ChooseP
 import { MySubscriptionPage } from "./pages/MySubscriptionPage";
 import { AdminSubscriptionsPage } from "./pages/AdminSubscriptionsPage";
 import { SubscriptionPrompt } from "./components/SubscriptionPrompt";
+import { PlanLapsedBanner } from "./components/PlanLapsedBanner";
 import { AdminDashboardPage } from "./pages/AdminDashboardPage";
 import { AdminFuturesPage } from "./pages/AdminFuturesPage";
 import { FuturesStockPage, FuturesStocksPage } from "./pages/FuturesStocksPage";
@@ -120,6 +121,8 @@ export default function App() {
           {!isAdmin && <SubscriptionPrompt />}
           <div className="app-main">
             <TopHeaderBar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+            {/* Free trial / plan ran out: says so on every page, with the way to a plan. */}
+            {!isAdmin && <PlanLapsedBanner />}
             {/* Locked trades that need the user - shown on every page. */}
             {!isAdmin && <AttentionBar />}
             {!isAdmin && <SetupCompletionPrompt />}

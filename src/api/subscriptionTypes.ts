@@ -70,6 +70,9 @@ export interface AccessDto {
   endsAt: string | null;
   daysLeft: number;
   cancelAtPeriodEnd: boolean;
+  /** With status EXPIRED: whether the free trial or a plan ran out, and when. Absent from older servers. */
+  endedFrom?: "TRIAL" | "PLAN" | null;
+  endedAt?: string | null;
 }
 
 export interface SubscriptionStatusDto {

@@ -11,15 +11,15 @@ import { isLegalPath } from "../features/legal/legal";
  * Shown at most once per page visit, so several premium requests failing together don't stack dialogs.
  */
 export function SubscriptionPrompt() {
-  const [prompt, setPrompt] = useState<{ message: string; expired: boolean } | null>(null);
+  const [prompt, setPrompt] = useState<{ message: string; expired: boolean; trialEnded: boolean } | null>(null);
   const [dismissedOn, setDismissedOn] = useState<string | null>(null);
   const { pathname } = useLocation();
   const riskAcknowledged = useAppSelector((state) => state.auth.riskAcknowledged);
 
   useEffect(() => {
     const onRequired = (event: Event) => {
-      const detail = (event as CustomEvent<{ message?: string; expired?: boolean }>).detail ?? {};
-      setPrompt((current) => current ?? { message: detail.message ?? "This feature needs an active subscription.", expired: Boolean(detail.expired) });
+      const detail = (event as CustomEvent<{ message?: string; expired?: boolean; trialEnded?: boolean }>).detail ?? {};
+      setPrompt((current) => current ?? { message: detail.message ?? "This feature needs an active subscription.", expired: Boolean(detail.expired), trialEnded: Boolean(detail.trialEnded) });
     };
     window.addEventListener(SUBSCRIPTION_REQUIRED_EVENT, onRequired);
     return () => window.removeEventListener(SUBSCRIPTION_REQUIRED_EVENT, onRequired);
@@ -33,10 +33,10 @@ export function SubscriptionPrompt() {
     setPrompt(null);
   };
   return (
-    <Dialog title={prompt.expired ? "Your subscription has ended" : "Unlock premium features"} onClose={close} footer={
+    <Dialog title={prompt.trialEnded ? "Your free trial has ended" : prompt.expired ? "Your subscription has ended" : "Unlock premium features"} onClose={close} footer={
       <>
         <button type="button" className="sb-btn sb-btn-ghost" onClick={close}>Not now</button>
-        <Link to="/pricing" className="sb-btn sb-btn-primary" onClick={() => setPrompt(null)}>{prompt.expired ? "Renew now" : "See plans & free trial"}</Link>
+        <Link to="/pricing" className="sb-btn sb-btn-primary" onClick={() => setPrompt(null)}>{prompt.trialEnded ? "Choose a plan" : prompt.expired ? "Renew now" : "See plans & free trial"}</Link>
       </>
     }>
       <p className="m-0 text-sm leading-relaxed text-ink">{prompt.message}</p>

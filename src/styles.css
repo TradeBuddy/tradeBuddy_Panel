@@ -364,6 +364,21 @@ h3 {
   opacity: 1;
 }
 
+/*
+ * The footer's tooltips open above their control. To the right, the feed dot's tip covered the Log Out button (so
+ * hovering it read "Live market feed"), and the button's own "Logout" tip was cut off by the sidebar's edge.
+ */
+.sidebar-footer .sidebar-tooltip {
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+  transform: none;
+}
+.sidebar-footer .logout-btn .sidebar-tooltip {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 /* Accessible field help used by the administrator configuration form. */
 .admin-help-label {
   display: flex;

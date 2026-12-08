@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   ListTree,
+  Lock,
   LogOut,
   Moon,
   Radar,
@@ -28,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { useGetMySubscriptionQuery } from "../api/subscriptionApi";
+import { lapseCopy, lapseOf, premiumLocked, premiumPageFor } from "../features/subscription/expiry";
 import { useAppDispatch, useAppSelector } from "../app/hooks";
 import { loggedOut } from "../features/auth/authSlice";
 import { useAppTheme } from "../features/theme/ThemeProvider";
@@ -198,6 +200,11 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
     skip: !isAuthenticated || isAdmin,
   });
   const subAccess = subData?.access;
+  /** Premium pages can't be opened right now (trial or plan over, or never started): marked with a lock. */
+  const locked = !isAdmin && premiumLocked(subData);
+  const lapse = lapseOf(subData);
+  const lockNote = lapse ? lapseCopy(lapse).badge : "Needs a plan";
+  const isLocked = (to: string) => locked && premiumPageFor(to) !== null;
   const subEndingSoon = Boolean(subAccess?.active && subAccess.daysLeft <= 7 && !subData?.upcoming.length);
   const subTone: SidebarStatusTone = isSubLoading
     ? "neutral"
@@ -260,7 +267,8 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
             <NavLink
               to="/"
               end
-              aria-label="Dashboard"
+              aria-label={isLocked("/") ? `Dashboard (premium, ${lockNote.toLowerCase()})` : "Dashboard"}
+              title={isLocked("/") ? `Premium - ${lockNote.toLowerCase()}` : undefined}
               className={({ isActive }) =>
                 `flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-bold no-underline transition-all ${
                   isActive
@@ -277,6 +285,7 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
                 <LayoutDashboard size={16} className={pathname === "/" ? (dark ? "text-blue-400" : "text-blue-600") : "opacity-80"} />
                 <span className="sidebar-label">Dashboard</span>
               </span>
+              {isLocked("/") && <Lock size={13} className="sidebar-label shrink-0 opacity-60" aria-hidden />}
             </NavLink>
           </div>
         )}
@@ -310,11 +319,13 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
                       className={({ isActive }) =>
                         isActive || (to === "/radar" && (pathname.startsWith("/opportunity/") || pathname.startsWith("/futures"))) ? "active" : ""
                       }
-                      aria-label={badge ? `${label} (${badge} new setups)` : label}
+                      aria-label={isLocked(to) ? `${label} (premium, ${lockNote.toLowerCase()})` : badge ? `${label} (${badge} new setups)` : label}
+                      title={isLocked(to) ? `Premium - ${lockNote.toLowerCase()}` : undefined}
                     >
                       <Icon />
                       <span className="sidebar-label">{label}</span>
-                      {badge > 0 && (
+                      {isLocked(to) && <Lock size={12} className="sidebar-label ml-auto shrink-0 opacity-60" aria-hidden />}
+                      {badge > 0 && !isLocked(to) && (
                         <span
                           className={`sidebar-label ml-auto rounded-md border px-1.5 py-0.5 text-xs font-extrabold tabular-nums ${
                             dark
@@ -325,7 +336,7 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
                           {badge > 99 ? "99+" : badge}
                         </span>
                       )}
-                      <span className="sidebar-tooltip">{label}</span>
+                      <span className="sidebar-tooltip">{isLocked(to) ? `${label} · locked` : label}</span>
                     </NavLink>
                   );
                 })}
@@ -366,10 +377,17 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
               <span className="sidebar-section">Review</span>
               <div className="sidebar-group-rail">
                 {REVIEW_ITEMS.map(({ to, label, icon: Icon, end }) => (
-                  <NavLink key={to} to={to} end={end} aria-label={label}>
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={end}
+                    aria-label={isLocked(to) ? `${label} (premium, ${lockNote.toLowerCase()})` : label}
+                    title={isLocked(to) ? `Premium - ${lockNote.toLowerCase()}` : undefined}
+                  >
                     <Icon />
                     <span className="sidebar-label">{label}</span>
-                    <span className="sidebar-tooltip">{label}</span>
+                    {isLocked(to) && <Lock size={12} className="sidebar-label ml-auto shrink-0 opacity-60" aria-hidden />}
+                    <span className="sidebar-tooltip">{isLocked(to) ? `${label} · locked` : label}</span>
                   </NavLink>
                 ))}
               </div>
@@ -393,7 +411,12 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
                       >
                         <Icon className={neutralSt.icon} />
                         <span className="sidebar-label whitespace-nowrap">{label}</span>
-                        <span className="sidebar-tooltip">{label}</span>
+                        {lapse && (
+                          <span className={`sidebar-label ml-auto whitespace-nowrap rounded-md border border-solid px-1.5 py-0.5 text-[10px] font-extrabold ${neutralSt.badge}`}>
+                            Expired
+                          </span>
+                        )}
+                        <span className="sidebar-tooltip">{lapse ? `${label} · ${lapseCopy(lapse).badge.toLowerCase()}` : label}</span>
                       </NavLink>
                     );
                   }
@@ -454,7 +477,6 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
             <span
               className={`ws-indicator ${wsConnected ? "ws-connected" : "ws-disconnected"}`}
               aria-label={wsConnected ? "Live market feed" : "Offline"}
-              title={wsConnected ? "Live market feed" : "Offline"}
             >
               <span className="sidebar-tooltip">{wsConnected ? "Live market feed" : "Offline"}</span>
             </span>

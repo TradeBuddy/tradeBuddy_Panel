@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Crown } from "lucide-react";
 import { useGetMySubscriptionQuery } from "../api/subscriptionApi";
 import { istDate } from "../api/subscriptionTypes";
+import { lapseCopy, lapseOf } from "../features/subscription/expiry";
 
 /** The dashboard's subscription line: plan, expiry and days left - with a renew prompt as the end nears or after it. */
 export function SubscriptionStatusCard() {
@@ -15,12 +16,16 @@ export function SubscriptionStatusCard() {
   let text: string;
   if (access.active) {
     text = `${access.status === "TRIAL" ? "Free trial" : access.planName} · until ${istDate(access.endsAt)} · ${access.daysLeft} day${access.daysLeft === 1 ? "" : "s"} left${access.cancelAtPeriodEnd ? " · cancelled, won't renew" : ""}`;
+  } else if (lapseOf(data)) {
+    const copy = lapseCopy(lapseOf(data)!);
+    text = `${copy.line} Premium features are locked - your data is kept.`;
   } else if (access.status === "EXPIRED") {
     text = "Your premium access has ended - renew to switch the Radar and premium tools back on. Your data is kept.";
   } else {
     text = data.trialAvailable ? `Try every premium feature free for ${data.trialDays} days.` : "Choose a plan to unlock premium features.";
   }
-  const action = !access.active ? (access.status === "EXPIRED" ? "Renew" : data.trialAvailable ? "Start free trial" : "See plans") : ending ? "Renew" : "Manage";
+  const lapse = lapseOf(data);
+  const action = !access.active ? (lapse ? lapseCopy(lapse).cta : access.status === "EXPIRED" ? "Renew" : data.trialAvailable ? "Start free trial" : "See plans") : ending ? "Renew" : "Manage";
 
   return (
     <section className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-5 py-4 shadow-sm ${tone}`} aria-label="Your subscription">

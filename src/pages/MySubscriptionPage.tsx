@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { lapseCopy, lapseOf } from "../features/subscription/expiry";
 import { Bell, CalendarClock, CheckCircle2, Crown, Info } from "lucide-react";
 import { Dialog } from "../components/Dialog";
 import {
@@ -114,6 +115,7 @@ export function MySubscriptionPage() {
   if (isError || !data) return <p className="mx-auto mt-10 max-w-md rounded-xl bg-loss-soft px-4 py-6 text-center text-sm text-loss" role="alert">We couldn't load your subscription. Refresh to try again.</p>;
 
   const { access } = data;
+  const lapse = lapseOf(data);
   const welcome = params.get("welcome");
   const period = data.current;
   const elapsed = period ? Math.min(100, Math.max(0, ((Date.now() - Date.parse(period.startAt)) / (Date.parse(period.endAt) - Date.parse(period.startAt))) * 100)) : null;
@@ -150,13 +152,15 @@ export function MySubscriptionPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="m-0 text-xl font-bold text-ink">{access.planName ?? "No active plan"}</h2>
-                  <StatusPill tone={SUBSCRIPTION_TONE[access.status] ?? "gray"} dot>{SUBSCRIPTION_LABEL[access.status]}</StatusPill>
+                  <StatusPill tone={SUBSCRIPTION_TONE[access.status] ?? "gray"} dot>{lapse ? lapseCopy(lapse).badge : SUBSCRIPTION_LABEL[access.status]}</StatusPill>
                   {access.cancelAtPeriodEnd && <StatusPill tone="amber">Won't renew</StatusPill>}
                 </div>
                 <p className="m-0 mt-1.5 max-w-xl text-sm leading-relaxed text-ink-muted">
                   {access.active
                     ? `Premium access until ${istDate(access.endsAt)}.`
-                    : access.status === "EXPIRED"
+                    : lapse
+                      ? `${lapseCopy(lapse).line} ${lapseCopy(lapse).body} Your settings, watchlist, positions and history are all kept.`
+                      : access.status === "EXPIRED"
                       ? "Your premium access has ended. Renew to turn the Radar, strategy analysis and trade tracking back on - your settings, watchlist and history are all kept."
                       : data.trialAvailable
                         ? `Start your free ${data.trialDays}-day trial to try every premium feature.`
@@ -206,7 +210,7 @@ export function MySubscriptionPage() {
             {!access.active && data.trialAvailable ? (
               <Link to="/pricing" className="sb-btn sb-btn-primary">Start free trial</Link>
             ) : (
-              <Link to="/pricing" className={`sb-btn ${!access.active || ending ? "sb-btn-primary" : "sb-btn-outline"}`}>{access.active ? "Renew now" : "Renew subscription"}</Link>
+              <Link to="/pricing" className={`sb-btn ${!access.active || ending ? "sb-btn-primary" : "sb-btn-outline"}`}>{access.active ? "Renew now" : lapse?.kind === "trial" ? "Choose a plan" : "Renew subscription"}</Link>
             )}
           </div>
         </div>

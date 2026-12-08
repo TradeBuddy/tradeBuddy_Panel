@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, Crown } from "lucide-react";
 import { getToken } from "../api/baseApi";
 import { useGetMySubscriptionQuery } from "../api/subscriptionApi";
+import { lapseCopy, lapseOf } from "../features/subscription/expiry";
 import { istDate } from "../api/subscriptionTypes";
 import { PlanChooser } from "../features/subscription/components";
 
@@ -47,7 +48,9 @@ export function PricingPage() {
 
   const subtitle = access?.active
     ? `You're on ${access.status === "TRIAL" ? "the free trial" : access.planName} until ${istDate(access.endsAt)}. ${access.status === "ACTIVE" ? "Renewing now adds a new period that starts when this one ends." : "A paid plan starts right away, and the days left on your trial are added to it."}`
-    : access?.status === "EXPIRED"
+    : lapseOf(mine)
+      ? `${lapseCopy(lapseOf(mine)!).line} Choose a plan to switch the Radar and premium tools back on - your settings, positions and history are kept.`
+      : access?.status === "EXPIRED"
       ? "Your premium access has ended. Renew to switch the Radar and premium tools back on - your settings and history are kept."
       : "Start free, then choose the plan that suits your trading. Simple pricing in INR, GST added at checkout.";
 
