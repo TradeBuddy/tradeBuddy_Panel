@@ -27,6 +27,7 @@ import { useAppSelector } from "../app/hooks";
 import { StatusPill, SUBSCRIPTION_LABEL, SUBSCRIPTION_TONE } from "../features/subscription/components";
 import { useAppTheme } from "../features/theme/ThemeProvider";
 import { CentralUpstoxCard } from "../features/admin/CentralUpstoxCard";
+import { WhatsAppLinkCard } from "../features/admin/WhatsAppLinkCard";
 
 const inr = (rupees: number) => `${rupees < 0 ? "−" : ""}₹${Math.abs(Math.round(rupees)).toLocaleString("en-IN")}`;
 
@@ -324,6 +325,7 @@ export function AdminDashboardPage() {
 
         {/* ── CENTRAL UPSTOX ACCOUNT - live data for every user ─────────── */}
         <CentralUpstoxCard dark={dark} surfaceClass={cardSurface} />
+        <WhatsAppLinkCard dark={dark} surfaceClass={cardSurface} />
 
         {/* ── RECOMMENDED ATTENTION SPOTLIGHT ─────────────────────────── */}
         <section

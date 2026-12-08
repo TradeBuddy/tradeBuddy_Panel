@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Loader2, ShieldCheck, TrendingUp } from "lucide-react";
-import { useLoginMutation, useRegisterMutation, useCompletePinLoginMutation } from "../api/authApi";
+import { ChevronDown, Loader2, ShieldCheck, TrendingUp } from "lucide-react";
+import { useLoginMutation, useRegisterMutation, useCompletePinLoginMutation, type RegistrationChallenge } from "../api/authApi";
 import { PasswordInput } from "../components/PasswordInput";
 import { PasswordStrength } from "../components/PasswordStrength";
 import { SegmentedPinInput } from "../components/SegmentedPinInput";
@@ -11,6 +11,9 @@ import { takeAuthNotice, type ApiErrorShape } from "../api/baseApi";
 import { useAppTheme } from "../features/theme/ThemeProvider";
 import { PRIVACY_PATH, TERMS_PATH } from "../features/legal/legal";
 import dashboardPreviewImg from "../assets/images/img.webp";
+import { DEFAULT_DIAL, DIAL_CODES, formatPhone, phoneProblem, toE164 } from "../features/auth/phone";
+import { RegisterVerifyStep } from "../features/auth/RegisterVerifyStep";
+import type { AuthResponse } from "../api/types";
 
 const SLIDES = [
   {
@@ -33,6 +36,12 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [dial, setDial] = useState(DEFAULT_DIAL);
+  const [mobile, setMobile] = useState("");
+  /** Shown once the user has tried to submit (or left the field), not while they are still typing. */
+  const [mobileTouched, setMobileTouched] = useState(false);
+  /** Set once the WhatsApp code is on its way: the form gives way to the code screen. */
+  const [challenge, setChallenge] = useState<RegistrationChallenge | null>(null);
   const [pin, setPin] = useState("");
   const [pinToken, setPinToken] = useState<string | null>(null);
   const [slide, setSlide] = useState<0 | 1>(0);
@@ -51,6 +60,8 @@ export function LoginPage() {
     | ApiErrorShape
     | undefined;
 
+  const mobileError = mode === "register" ? phoneProblem(dial, mobile) : null;
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
 
@@ -63,18 +74,35 @@ export function LoginPage() {
       return;
     }
 
-    const result = mode === "login"
-      ? await login({ email, password })
-      : await register({ email, password, name: name || undefined });
-
-    if ("data" in result && result.data) {
-      if ("pinRequired" in result.data) {
-        setPinToken(result.data.pinToken);
-        return;
+    if (mode === "login") {
+      const result = await login({ email, password });
+      if ("data" in result && result.data) {
+        if ("pinRequired" in result.data) {
+          setPinToken(result.data.pinToken);
+          return;
+        }
+        dispatch(credentialsReceived(result.data));
+        navigate("/welcome-back");
       }
-      dispatch(credentialsReceived(result.data));
-      navigate(mode === "register" ? "/onboarding/welcome" : "/welcome-back");
+      return;
     }
+
+    setMobileTouched(true);
+    if (mobileError) return;
+    // Step 1 of sign-up: no account yet - the server sends a 6-digit code to the number on WhatsApp.
+    const result = await register({ email, password, name: name.trim() || undefined, phone: toE164(dial, mobile) });
+    if ("data" in result && result.data) setChallenge(result.data);
+  };
+
+  /** Step 2 done: the right code created the account and signed in. */
+  const onVerified = (session: AuthResponse) => {
+    dispatch(credentialsReceived(session));
+    navigate("/onboarding/welcome");
+  };
+
+  const backToDetails = () => {
+    setChallenge(null);
+    registerState.reset();
   };
 
   const activeSlide = SLIDES[slide];
@@ -188,7 +216,15 @@ export function LoginPage() {
             </span>
           </div>
 
-          {/* Centered Form Column */}
+          {challenge ? (
+            <RegisterVerifyStep
+              challenge={challenge}
+              phoneDisplay={formatPhone(dial, mobile)}
+              onVerified={onVerified}
+              onChangeNumber={backToDetails}
+            />
+          ) : (
+          /* Centered Form Column */
           <form
             onSubmit={handleSubmit}
             className="mx-auto my-auto flex w-full max-w-[400px] flex-col"
@@ -278,6 +314,68 @@ export function LoginPage() {
                 />
               </label>}
 
+              {!pinToken && mode === "register" && (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label htmlFor="register-mobile" className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <span className="text-[#2962ff] dark:text-blue-400">*</span>{" "}
+                      Mobile number
+                    </label>
+                    <small className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                      Verified on WhatsApp
+                    </small>
+                  </div>
+                  <div
+                    className={`flex h-11 w-full items-stretch overflow-hidden rounded-xl border border-solid bg-slate-50/70 transition focus-within:bg-white focus-within:ring-4 dark:bg-[#0e1118] dark:focus-within:bg-[#0b0e14] ${
+                      mobileTouched && mobileError
+                        ? "border-rose-400 focus-within:ring-rose-500/15 dark:border-rose-500/60"
+                        : "border-slate-300/90 focus-within:border-[#2962ff] focus-within:ring-[#2962ff]/10 dark:border-[#2c3446] dark:focus-within:border-[#5b8dff]"
+                    }`}
+                  >
+                    <div className="relative flex shrink-0 items-center gap-1 border-0 border-r border-solid border-slate-300/90 pl-3.5 pr-2.5 text-xs font-bold text-slate-800 dark:border-[#2c3446] dark:text-slate-200">
+                      <span aria-hidden>{dial}</span>
+                      <ChevronDown size={13} className="text-slate-400" aria-hidden />
+                      <select
+                        aria-label="Country code"
+                        value={dial}
+                        onChange={(e) => setDial(e.target.value)}
+                        className="absolute inset-0 cursor-pointer opacity-0"
+                      >
+                        {DIAL_CODES.map((c) => (
+                          <option key={c.dial + c.iso} value={c.dial}>
+                            {c.country} ({c.dial})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <input
+                      id="register-mobile"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel-national"
+                      placeholder={dial === "+91" ? "98765 43210" : "Mobile number"}
+                      value={mobile}
+                      onChange={(e) => setMobile(e.target.value)}
+                      onBlur={() => mobile.trim() && setMobileTouched(true)}
+                      required
+                      aria-invalid={(mobileTouched && Boolean(mobileError)) || undefined}
+                      aria-describedby="register-mobile-hint"
+                      className="min-w-0 flex-1 border-0 bg-transparent px-3 text-xs font-medium text-slate-950 outline-none placeholder:text-slate-400 dark:text-white dark:placeholder:text-slate-500"
+                    />
+                  </div>
+                  <p
+                    id="register-mobile-hint"
+                    className={`m-0 mt-1.5 text-[11px] font-medium leading-snug ${
+                      mobileTouched && mobileError ? "text-rose-600 dark:text-rose-300" : "text-slate-400 dark:text-slate-500"
+                    }`}
+                  >
+                    {mobileTouched && mobileError
+                      ? mobileError
+                      : "We'll send a 6-digit code to this number on WhatsApp to confirm it's yours."}
+                  </p>
+                </div>
+              )}
+
               {!pinToken && <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label htmlFor="login-password" className="text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -355,10 +453,11 @@ export function LoginPage() {
                 )}
                 {isLoading
                   ? "Please wait…"
-                  : pinToken ? "Verify PIN" : mode === "login" ? "Log in" : "Create account"}
+                  : pinToken ? "Verify PIN" : mode === "login" ? "Log in" : "Continue"}
               </button>
             </div>
           </form>
+          )}
 
           {/* Subtle Bottom Note */}
           <div className="mx-auto mt-6 flex w-full max-w-[420px] flex-col items-center gap-2 border-0 border-t border-solid border-slate-200/80 pt-4 text-center dark:border-[#272c38]">

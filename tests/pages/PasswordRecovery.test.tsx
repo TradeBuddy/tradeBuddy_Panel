@@ -12,6 +12,7 @@ const reject = (error: unknown) => ({ unwrap: () => Promise.reject(error) });
 
 vi.mock("../../src/api/authApi", () => ({
   useLoginMutation: () => [vi.fn(), { isLoading: false }],
+  useCompletePinLoginMutation: () => [vi.fn(), { isLoading: false }],
   useRegisterMutation: () => [vi.fn(), { isLoading: false }],
   useForgotPasswordMutation: () => [forgotPassword, { isLoading: false }],
   useCheckResetLinkMutation: () => [checkResetLink, { isLoading: false }],

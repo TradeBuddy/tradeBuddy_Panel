@@ -8,6 +8,23 @@ export interface RegisterInput {
   email: string;
   password: string;
   name?: string;
+  /** E.164 (+919876543210). The account is created only after the code sent to it on WhatsApp is entered. */
+  phone: string;
+}
+
+/** What the code screen needs after registering (no account exists yet). */
+export interface RegistrationChallenge {
+  verificationId: string;
+  /** Masked by the server, e.g. "+91 ******3210". */
+  phone: string;
+  channel: "whatsapp";
+  /** "server-log": development server without WhatsApp settings - nothing was sent, the code is in the backend log. */
+  delivery?: "whatsapp" | "server-log";
+  codeLength: number;
+  codeExpiresAt: string;
+  /** Null when no more codes can be sent for this sign-up. */
+  resendAvailableAt: string | null;
+  resendsLeft: number;
 }
 
 export interface LoginInput {
@@ -32,8 +49,16 @@ export type ResetLinkCheck = { valid: true; email: string } | { valid: false };
 
 export const authApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    register: builder.mutation<AuthResponse, RegisterInput>({
+    /** Step 1 of sign-up: sends a code to the mobile number on WhatsApp. */
+    register: builder.mutation<RegistrationChallenge, RegisterInput>({
       query: (body) => ({ url: "/auth/register", method: "POST", body }),
+    }),
+    /** Step 2: the right code creates the account and signs in. */
+    verifyRegistration: builder.mutation<AuthResponse, { verificationId: string; code: string }>({
+      query: (body) => ({ url: "/auth/register/verify", method: "POST", body }),
+    }),
+    resendRegistrationCode: builder.mutation<RegistrationChallenge, { verificationId: string }>({
+      query: (body) => ({ url: "/auth/register/resend", method: "POST", body }),
     }),
     login: builder.mutation<AuthResponse | PinChallenge, LoginInput>({
       query: (body) => ({ url: "/auth/login", method: "POST", body }),
@@ -70,6 +95,8 @@ export const authApi = baseApi.injectEndpoints({
 
 export const {
   useRegisterMutation,
+  useVerifyRegistrationMutation,
+  useResendRegistrationCodeMutation,
   useLoginMutation,
   useCompletePinLoginMutation,
   useGetPinStatusQuery,

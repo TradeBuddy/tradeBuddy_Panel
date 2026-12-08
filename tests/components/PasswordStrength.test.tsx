@@ -6,6 +6,7 @@ import { evaluatePassword } from "../../src/features/auth/passwordStrength";
 
 vi.mock("../../src/api/authApi", () => ({
   useLoginMutation: () => [vi.fn(), { isLoading: false }],
+  useCompletePinLoginMutation: () => [vi.fn(), { isLoading: false }],
   useRegisterMutation: () => [vi.fn(), { isLoading: false }],
   useChangePasswordMutation: () => [vi.fn(), { isLoading: false, reset: vi.fn() }],
 }));
