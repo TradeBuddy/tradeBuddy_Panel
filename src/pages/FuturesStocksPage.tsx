@@ -5,6 +5,7 @@ import {
   useGetFuturesMarketDataQuery, useGetFuturesRadarQuery, useGetFuturesStatusQuery,
   type FuturesPredictionDto, type FuturesQuoteDto, type FuturesUnderlyingDto,
 } from "../api/futuresApi";
+import { uiStatus } from "./FuturesRadarPage";
 import { inr, pnlTone, titleCase } from "../features/futures/FuturesGuard";
 import { FuturesTradeDialog, type TradeTicketInput } from "../features/futures/FuturesTradeDialog";
 
@@ -28,7 +29,7 @@ function ticketFor(q: FuturesQuoteDto, side: "BUY" | "SELL", p?: FuturesPredicti
     instrument: q.underlying, instrumentKey: q.instrumentKey, contract: q.tradingSymbol, side, lotSize: q.lotSize, price: q.ltp,
     stopLoss: planned ? p!.stopLoss : null, target: planned ? p!.targets[1]?.level ?? p!.targets[0]?.level ?? null : null,
     predictionId: p && p.signal !== "NO_TRADE" && q.contractMonth === "CURRENT" ? p.predictionId : null,
-    status: p?.classification ? `${titleCase(p.classification.status)} · ${p.classification.direction === "NEUTRAL" ? "no direction" : p.classification.direction}` : null,
+    status: p?.classification && uiStatus(p) ? `${titleCase(uiStatus(p)!)} · ${p.classification.direction === "NEUTRAL" ? "no direction" : p.classification.direction}` : null,
     strategy: p?.strategyName ?? p?.classification?.candidateStrategyId ?? null,
     entry: planned ? `${inr(p!.entryRange.minimum)}–${inr(p!.entryRange.maximum)}` : null,
     targets: planned ? p!.targets.map((t) => t.level) : [], riskPerLot: planned ? p!.plannedRisk : null, rewardRisk: planned ? p!.netRewardRisk : null,
@@ -123,7 +124,7 @@ function SignalCard({ label, p, onTrade }: { label: string; p: FuturesPrediction
     <div className="rounded-lg border border-border p-3 text-xs">
       <div className="flex items-center justify-between gap-2">
         <span className="font-semibold text-ink">{label}</span>
-        <span className={`radar-status ${c?.status === "READY" ? "ready" : c?.status === "WATCH" ? "watch" : c?.status === "AVOID" ? "invalidated" : "no_trade"}`}><i />{c ? titleCase(c.status) : titleCase(p.status)}</span>
+        {uiStatus(p) && <span className={`radar-status ${uiStatus(p) === "READY" ? "ready" : uiStatus(p) === "WATCH" ? "watch" : "invalidated"}`}><i />{titleCase(uiStatus(p)!)}</span>}
       </div>
       <div className="mt-1 text-sm font-bold">{c && c.direction !== "NEUTRAL" ? (c.direction === "BUY" ? "Leaning BUY" : "Leaning SELL") : "No direction"}{p.strategyName || c?.candidateStrategyId ? <span className="font-normal text-ink-muted"> · {p.strategyName ?? c?.candidateStrategyId}</span> : null}</div>
       {planned && <div className="mt-1 text-ink-muted">Entry {inr(p.entryRange.minimum)}–{inr(p.entryRange.maximum)} · SL <span className="text-loss">{inr(p.stopLoss)}</span> · T1 <span className="text-profit">{inr(p.targets[0]?.level)}</span></div>}

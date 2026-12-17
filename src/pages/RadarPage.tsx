@@ -1038,6 +1038,11 @@ function SetupCard({
                 >
                   {LEAN_LABEL[lean]} view
                 </span>
+                {opp.bestFit && (
+                  <span className={`text-[0.6rem] font-bold ${dark ? "text-emerald-300" : "text-emerald-700"}`} title={opp.bestFit.detail}>
+                    · {opp.bestFit.label} · {opp.bestFit.exit}
+                  </span>
+                )}
                 {opp.shortTermOnly && (
                   <span
                     className={`text-[0.6rem] font-semibold ${dark ? "text-amber-400" : "text-amber-700"}`}

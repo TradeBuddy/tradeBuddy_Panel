@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Eye, EyeOff, Gauge, Hourglass, LayoutGrid, Lock, ShieldCheck, Table2, TrendingUp, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Eye, Gauge, Hourglass, LayoutGrid, Lock, ShieldCheck, Table2, TrendingUp, Zap } from "lucide-react";
 import {
   useGetFuturesRadarQuery,
   useGetFuturesStatusQuery,
@@ -60,57 +60,29 @@ const CLASS_RANK: Record<ClassificationStatus, number> = {
   DATA_UNAVAILABLE: 5,
 };
 
-/** Status words a non-trader understands (the technical name stays in the tooltip). */
-const CLASS_TEXT: Record<ClassificationStatus, string> = {
-  READY: "Ready to trade",
-  WATCH: "Almost ready",
-  EMERGING: "Early signs",
-  AVOID: "Avoid",
-  NO_TRADE: "No trade",
-  DATA_UNAVAILABLE: "No data",
-};
-
-const CLASS_HELP: Record<ClassificationStatus, string> = {
-  READY: "Every check passed and the strategy made money in past testing - the only status to act on.",
-  WATCH: "Close to a trade, but something is still missing (shown underneath). Don't act yet.",
-  EMERGING: "The market is starting to lean one way. Nothing to do yet.",
-  AVOID: "A trade is possible, but it's a bad idea right now (reason underneath).",
-  NO_TRADE: "Nothing worth doing in this contract right now.",
-  DATA_UNAVAILABLE: "Prices or history are missing, so no decision is made.",
-};
-
-
-/** What the user sees: the engine's status, plus RESEARCH (ready but unproven - paper only) and NEUTRAL (no direction). */
-type UiStatus = ClassificationStatus | "RESEARCH" | "NEUTRAL" | "PAUSED";
-const UI_TEXT: Record<UiStatus, string> = {
-  ...CLASS_TEXT,
-  RESEARCH: "Research · paper only",
-  NEUTRAL: "Neutral",
-  PAUSED: "Paused · paper only",
-};
+/**
+ * The only statuses shown (owner decision 2026-12-15): Ready, Watch and Avoid. A setup that passed the live checks but
+ * isn't confirmed is Watch; contracts with no setup (early, neutral, no trade, no data) are not listed at all.
+ */
+export type UiStatus = "READY" | "WATCH" | "AVOID";
+const UI_TEXT: Record<UiStatus, string> = { READY: "Ready", WATCH: "Watch", AVOID: "Avoid" };
 const UI_HELP: Record<UiStatus, string> = {
-  ...CLASS_HELP,
-  RESEARCH:
-    "Every live check passed, but the strategy isn't proven in past testing yet. It is paper traded automatically to build evidence, and you can paper trade it too (virtual money) - it is not a recommendation.",
-  NEUTRAL: "No clear direction - buy and sell evidence are balanced. Nothing to do.",
-  PAUSED:
-    "This trading style is switched off because it lost money in past testing. The setup is paper traded automatically for evidence - never a real trade.",
+  READY: "Every live check passed. The reason on the card says what it is based on.",
+  WATCH: "Close to a trade, but something is still missing (shown underneath). Don't act yet.",
+  AVOID: "A trade is possible, but it's a bad idea right now (reason underneath).",
 };
 
-
-export function uiStatus(p: FuturesPredictionDto): UiStatus {
-  const c = p.classification;
-  if (!c) return p.signal !== "NO_TRADE" && p.status === "READY" ? "READY" : "NO_TRADE";
-  if (c.status === "WATCH" && c.research && c.reasonCodes.includes("PROFILE_PAUSED" as never)) return "PAUSED";
-  if (c.status === "WATCH" && c.research) return "RESEARCH";
-  if (c.status === "NO_TRADE" && c.direction === "NEUTRAL") return "NEUTRAL";
-  return c.status;
+/** Null = not shown. */
+export function uiStatus(p: FuturesPredictionDto): UiStatus | null {
+  const st = p.classification?.status ?? (p.signal !== "NO_TRADE" && p.status === "READY" ? "READY" : null);
+  return st === "READY" || st === "WATCH" || st === "AVOID" ? st : null;
 }
 
 /** The engine's reason codes as one short plain sentence. */
 const REASON_TEXT: Record<string, string> = {
   INSUFFICIENT_VALIDATION: "Strategy not proven in past testing yet",
   NEGATIVE_HISTORICAL_EXPECTANCY: "This strategy lost money in past testing",
+  TODAY_NOT_IN_PROFIT: "Not in profit today",
   SCORE_BELOW_READY: "Signs not strong enough yet",
   SCORE_BELOW_WATCH: "Only weak signs",
   DIRECTION_GAP: "Buy and sell signs too close to call",
@@ -167,10 +139,8 @@ export function notReadyReasons(p: FuturesPredictionDto): string[] {
 const rankOf = (p: FuturesPredictionDto) =>
   p.classification ? CLASS_RANK[p.classification.status] : Number(p.signal === "NO_TRADE") * 4 + STATUS_RANK[p.status];
 
-/** Not a signal: everything except READY and WATCH (AVOID, EMERGING, NO TRADE, DATA UNAVAILABLE) - hidden by default. */
-const isQuiet = (p: FuturesPredictionDto) =>
-  p.classification ? p.classification.status !== "READY" && p.classification.status !== "WATCH" : p.signal === "NO_TRADE";
-
+/** Listed as one line with the reason, never as a trade card. */
+const isAvoid = (p: FuturesPredictionDto) => uiStatus(p) === "AVOID";
 
 export function ticketFromPrediction(p: FuturesPredictionDto): TradeTicketInput | null {
   const research = !!p.classification?.research && p.classification.status === "WATCH";
@@ -191,7 +161,7 @@ export function ticketFromPrediction(p: FuturesPredictionDto): TradeTicketInput 
       ? c.status === "READY"
         ? "Ready"
         : research
-          ? "Research - strategy not proven yet, paper trading only"
+          ? "Watch - not confirmed yet"
           : c.status === "WATCH"
             ? "Watch - not confirmed yet"
             : c.status
@@ -230,7 +200,7 @@ export function sizeReason(p: FuturesPredictionDto): string | null {
   return e.reasons.find((r) => !r.startsWith("Not actionable")) ?? "not a trade right now";
 }
 
-const byBest = (a: FuturesPredictionDto, b: FuturesPredictionDto) =>
+export const byBest = (a: FuturesPredictionDto, b: FuturesPredictionDto) =>
   a.rank && b.rank
     ? a.rank.group - b.rank.group || b.rank.score - a.rank.score
     : rankOf(a) - rankOf(b) || scoreOf(b) - scoreOf(a);
@@ -304,10 +274,10 @@ const PROFILE_HELP: Record<string, string> = {
 };
 
 /** Status pill colours - the Market Scanner's: green ready, amber forming, grey nothing. */
-const PILL_CLS = (st: UiStatus, dark: boolean) =>
+const PILL_CLS = (st: UiStatus | null, dark: boolean) =>
   st === "READY"
     ? dark ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300" : "border-emerald-200 bg-emerald-50 text-emerald-700"
-    : st === "WATCH" || st === "RESEARCH" || st === "EMERGING"
+    : st === "WATCH"
       ? dark ? "border-amber-500/45 bg-amber-500/15 text-amber-300" : "border-amber-200 bg-amber-50 text-amber-800"
       : st === "AVOID"
         ? dark ? "border-rose-500/45 bg-rose-500/15 text-rose-300" : "border-rose-200 bg-rose-50 text-rose-700"
@@ -348,13 +318,15 @@ function CardActions({ p, dark, ticket, paperOn, onLock }: { p: FuturesPredictio
   );
 }
 
-/** One contract with a call, laid out like a Market Scanner setup card. */
-function FuturesScannerCard({ p, rank, dark, paperOn, onLock }: { p: FuturesPredictionDto; rank: number; dark: boolean; paperOn: boolean; onLock: (t: TradeTicketInput) => void }) {
+/** One contract with a call, laid out like a Market Scanner setup card. `style` names the trading style where styles are mixed. */
+export function FuturesScannerCard({ p, rank, dark, paperOn, onLock, style }: { p: FuturesPredictionDto; rank: number; dark: boolean; paperOn: boolean; onLock: (t: TradeTicketInput) => void; style?: string }) {
   const ticket = ticketFromPrediction(p);
   const side = ticket?.side ?? (p.signal === "SELL" ? "SELL" : "BUY");
-  const st = uiStatus(p);
+  const st = uiStatus(p) ?? "WATCH";
   const blockers = notReadyReasons(p);
-  const why = st === "READY" ? "Every check passed and the strategy made money in past testing." : null;
+  // READY by today's result only (server VALIDATION_GATE=TODAY) is shown with the server's own reason, never as past-tested.
+  const todayOnly = st === "READY" ? p.classification?.reasons.find((r) => r.code === "TODAY_IN_PROFIT")?.message ?? null : null;
+  const why = st === "READY" && !todayOnly ? "Every live check passed." : null;
   const money = p.scenarioPerLot;
   const t1 = p.targets[0]?.level ?? null;
   const bull = side === "BUY";
@@ -392,7 +364,7 @@ function FuturesScannerCard({ p, rank, dark, paperOn, onLock }: { p: FuturesPred
                 {p.instrument}
               </Link>
               <div className={`text-[0.64rem] font-bold ${bull ? (dark ? "text-emerald-400" : "text-emerald-700") : dark ? "text-rose-400" : "text-rose-700"}`}>
-                {bull ? "Bullish view · BUY" : "Bearish view · SELL"}
+                {bull ? "Bullish view · BUY" : "Bearish view · SELL"}{style ? ` · ${style}` : ""}
               </div>
             </div>
           </div>
@@ -419,6 +391,7 @@ function FuturesScannerCard({ p, rank, dark, paperOn, onLock }: { p: FuturesPred
             </span>
           </div>
           {why && <p className={`m-0 text-xs leading-relaxed ${dark ? "text-slate-300" : "text-slate-700"}`}>{why}</p>}
+          {todayOnly && <p className={`m-0 rounded-md px-2 py-1.5 text-xs font-semibold leading-relaxed ${dark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-800"}`}>{todayOnly}</p>}
           {blockers.length > 0 && (
             <div aria-label="Why not Ready" className={`text-xs ${dark ? "text-slate-300" : "text-slate-700"}`}>
               <span className={`font-bold ${dark ? "text-amber-300" : "text-amber-800"}`}>Not Ready because:</span>
@@ -455,9 +428,9 @@ function FuturesScannerCard({ p, rank, dark, paperOn, onLock }: { p: FuturesPred
   );
 }
 
-/** A contract with no call: one line, like the scanner's "no setup" rows. */
-function QuietRow({ p, dark }: { p: FuturesPredictionDto; dark: boolean }) {
-  const st = uiStatus(p);
+/** An Avoid contract: one line with the reason. */
+function AvoidRow({ p, dark }: { p: FuturesPredictionDto; dark: boolean }) {
+  const st: UiStatus = "AVOID";
   return (
     <div
       aria-label={`${p.instrument} ${UI_TEXT[st]}`}
@@ -469,7 +442,7 @@ function QuietRow({ p, dark }: { p: FuturesPredictionDto; dark: boolean }) {
         </Link>
         <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[0.62rem] font-semibold ${PILL_CLS(st, dark)}`}>{UI_TEXT[st]}</span>
         <span className={`truncate text-[0.7rem] ${dark ? "text-slate-400" : "text-slate-500"}`} title={notReadyReasons(p).join(" · ")}>
-          {notReadyReasons(p).join(" · ") || "Nothing worth doing in this contract right now."}
+          {notReadyReasons(p).join(" · ") || "Not a good trade right now."}
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
@@ -539,8 +512,8 @@ function KpiTile({ title, value, sub, badge, icon: Icon, tone, dark }: { title: 
 /** One contract as a table row - the same facts as its card, and the same three actions. */
 function FuturesTableRow({ p, rank, dark, paperOn, onLock }: { p: FuturesPredictionDto; rank: number; dark: boolean; paperOn: boolean; onLock: (t: TradeTicketInput) => void }) {
   const ticket = ticketFromPrediction(p);
-  const st = uiStatus(p);
-  const call = isQuiet(p) ? null : ticket?.side ?? (p.signal === "NO_TRADE" ? null : p.signal);
+  const st = uiStatus(p) ?? "WATCH";
+  const call = isAvoid(p) ? null : ticket?.side ?? (p.signal === "NO_TRADE" ? null : p.signal);
   const money = p.scenarioPerLot;
   const cell = "px-2.5 py-2.5 align-middle";
   return (
@@ -578,7 +551,6 @@ function FuturesTableRow({ p, rank, dark, paperOn, onLock }: { p: FuturesPredict
 }
 
 const DISPLAY_KEY = "futures.radar.displayMode";
-const NO_TRADE_KEY = "futures.radar.showNoTrade";
 const readPref = (key: string) => {
   try {
     return localStorage.getItem(key);
@@ -601,11 +573,13 @@ export function FuturesRadarPage() {
   const radarOn = !!status?.features.FUTURES_RADAR_ENABLED;
   const { data, error, isLoading } = useGetFuturesRadarQuery({ profile }, { skip: !radarOn, pollingInterval: 30_000, skipPollingIfUnfocused: true });
   const [ticket, setTicket] = useState<TradeTicketInput | null>(null);
-  const [showQuiet, setShowQuiet] = useState(() => readPref(NO_TRADE_KEY) === "true");
   const [displayMode, setDisplayMode] = useState<"cards" | "table">(() => (readPref(DISPLAY_KEY) === "table" ? "table" : "cards"));
-  const sorted = useMemo(() => [...(data?.items ?? [])].sort(byBest), [data]);
-  const signals = sorted.filter((p) => !isQuiet(p));
-  const quiet = sorted.filter(isQuiet);
+  const shown = useMemo(() => {
+    const order: Record<UiStatus, number> = { READY: 0, WATCH: 1, AVOID: 2 };
+    return (data?.items ?? []).filter((p) => uiStatus(p) !== null).sort((a, b) => order[uiStatus(a)!] - order[uiStatus(b)!] || byBest(a, b));
+  }, [data]);
+  const signals = shown.filter((p) => !isAvoid(p));
+  const avoid = shown.filter(isAvoid);
 
   const pageCls = `min-h-full pb-10 ${dark ? "bg-[#0f1115] text-slate-100" : "bg-[#eaeff7] text-slate-900"}`;
   if (statusLoading) {
@@ -622,8 +596,6 @@ export function FuturesRadarPage() {
   const soft = dark ? "text-slate-400" : "text-slate-600";
   const scanned = data?.status.overview?.contractsScanned ?? data?.items.length ?? 0;
   const ready = signals.filter((p) => uiStatus(p) === "READY").length;
-  const buys = signals.filter((p) => (ticketFromPrediction(p)?.side ?? p.signal) === "BUY").length;
-  const shown = showQuiet ? sorted : signals;
   const tab = (active: boolean) =>
     `inline-flex items-center gap-2 rounded-[9px] border-0 px-3 py-1.5 text-xs font-bold cursor-pointer transition-all ${
       active ? (dark ? "bg-slate-800 text-blue-400 shadow-sm" : "bg-white text-blue-800 shadow-sm") : dark ? "bg-transparent text-slate-400 hover:text-slate-100" : "bg-transparent text-slate-500 hover:text-slate-900"
@@ -635,10 +607,6 @@ export function FuturesRadarPage() {
   const setMode = (mode: "cards" | "table") => {
     setDisplayMode(mode);
     savePref(DISPLAY_KEY, mode);
-  };
-  const toggleQuiet = () => {
-    setShowQuiet(!showQuiet);
-    savePref(NO_TRADE_KEY, String(!showQuiet));
   };
 
   return (
@@ -652,16 +620,16 @@ export function FuturesRadarPage() {
         {/* The scanner's KPI strip. */}
         {!error && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiTile title="Signals now" value={signals.length} sub={`${buys} buy · ${signals.length - buys} sell`} badge="Live Scan" icon={TrendingUp} tone="primary" dark={dark} />
-            <KpiTile title="Ready to trade" value={ready} sub="passed every entry check" badge="Actionable" icon={ShieldCheck} tone="profit" dark={dark} />
-            <KpiTile title="No trade" value={quiet.length} sub="rules didn't pass - staying out" badge="Filtered" icon={Hourglass} tone="indigo" dark={dark} />
-            <KpiTile title="Contracts scanned" value={scanned} sub={`checked every ${data?.status.evaluationSeconds ?? 60}s`} badge="NSE F&O" icon={Gauge} tone="warn" dark={dark} />
+            <KpiTile title="Ready" value={ready} sub="passed every entry check" badge="Live Scan" icon={ShieldCheck} tone="profit" dark={dark} />
+            <KpiTile title="Watch" value={signals.length - ready} sub="something is still missing" badge="Wait" icon={Eye} tone="warn" dark={dark} />
+            <KpiTile title="Avoid" value={avoid.length} sub="bad idea right now" badge="Stay out" icon={Hourglass} tone="indigo" dark={dark} />
+            <KpiTile title="Contracts scanned" value={scanned} sub={`checked every ${data?.status.evaluationSeconds ?? 60}s`} badge="NSE F&O" icon={Gauge} tone="primary" dark={dark} />
           </div>
         )}
 
-        {data && !error && <WhyNotReady key={profile} items={sorted} ready={ready} dark={dark} />}
+        {data && !error && <WhyNotReady key={profile} items={shown} ready={ready} dark={dark} />}
 
-        {/* The scanner's toolbar: trading style tabs, and the no-trade toggle. */}
+        {/* The scanner's toolbar: trading style tabs. */}
         <div className={`flex flex-wrap items-center justify-between gap-3 rounded-[16px] border px-3.5 py-2.5 ${dark ? "border-[#272c38]/90 bg-[#171b24] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.8)]" : "border-slate-300/80 bg-white shadow-sm"}`}>
           <div role="tablist" aria-label="Trading style" className={`inline-flex items-center gap-1 rounded-xl border p-1 ${dark ? "border-[#272c38] bg-[#12151c]" : "border-slate-300/75 bg-slate-100"}`}>
             {PROFILES.map((p) => (
@@ -670,17 +638,6 @@ export function FuturesRadarPage() {
               </button>
             ))}
           </div>
-          {quiet.length > 0 && (
-            <button
-              type="button"
-              aria-pressed={!showQuiet}
-              onClick={toggleQuiet}
-              className={`inline-flex items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${dark ? "border-[#363d4d]/80 bg-[#12151c] text-slate-200 hover:border-blue-400/50 hover:text-blue-400" : "border-slate-300/80 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"}`}
-            >
-              {showQuiet ? <EyeOff size={13} aria-hidden /> : <Eye size={13} aria-hidden />}
-              {showQuiet ? "Hide contracts with no trade" : `Show contracts with no trade (${quiet.length})`}
-            </button>
-          )}
         </div>
 
         <section className={`overflow-visible rounded-[20px] border ${dark ? "border-[#272c38]/90 bg-[#171b24] shadow-[0_20px_48px_-20px_rgba(0,0,0,0.85)]" : "border-slate-300/80 bg-white shadow-[0_1px_2px_rgba(9,14,26,0.04),0_12px_28px_-14px_rgba(15,23,42,0.1)]"}`}>
@@ -706,7 +663,7 @@ export function FuturesRadarPage() {
               </div>
               <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold tabular-nums ${dark ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
-                {shown.length} of {sorted.length} shown
+                {shown.length} shown
               </span>
             </div>
           </div>
@@ -764,10 +721,10 @@ export function FuturesRadarPage() {
                     ))}
                   </div>
                 )}
-                {showQuiet && quiet.length > 0 && (
+                {avoid.length > 0 && (
                   <div className="flex flex-col gap-1.5">
-                    {quiet.map((p) => (
-                      <QuietRow key={p.predictionId} p={p} dark={dark} />
+                    {avoid.map((p) => (
+                      <AvoidRow key={p.predictionId} p={p} dark={dark} />
                     ))}
                   </div>
                 )}

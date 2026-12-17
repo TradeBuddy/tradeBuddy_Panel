@@ -14,6 +14,7 @@ import type { LockedTradeDto } from "../../api/types";
 import { onlyEntryCost, rulesPnl, startingSpreadCost, structureKey } from "../lockedTrades/format";
 export { startingSpreadCost };
 import { isHolding } from "../lockedTrades/holdings";
+import { ReadyFutures } from "../futures/ReadyFutures";
 import { useCreateTelegramAlertLinkMutation, useGetTradeAlertPrefsQuery, useUpdateTradeAlertPrefsMutation } from "../../api/tradeAlertsApi";
 
 /**
@@ -508,6 +509,11 @@ function ReadySetupCard({ o, dark, otherOnStock, best = false, alternatives = 0 
             {best && <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[0.65rem] font-bold text-emerald-700 dark:text-emerald-300">Best pick</span>}
             {weak && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[0.65rem] font-bold text-amber-700 dark:text-amber-300" title={weakNote}>Low grade</span>}
           </div>
+          {o.bestFit && (
+            <p className={`m-0 mt-0.5 text-[0.65rem] font-bold ${dark ? "text-emerald-300" : "text-emerald-700"}`} title={o.bestFit.detail}>
+              {o.bestFit.label} · {o.bestFit.exit}
+            </p>
+          )}
           <p className={`m-0 mt-0.5 text-xs font-semibold ${dark ? "text-slate-300" : "text-slate-700"}`}>
             {o.strategyLabel}
             {exp && <span className={`font-medium ${soft}`}> · Exp {exp}</span>}
@@ -544,6 +550,10 @@ function ReadySetupCard({ o, dark, otherOnStock, best = false, alternatives = 0 
           </span>
         ))}
       </div>
+
+      {o.todayNote && (
+        <p className={`m-0 mt-2.5 rounded-md px-2 py-1.5 text-[0.72rem] font-semibold ${dark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-800"}`}>{o.todayNote}</p>
+      )}
 
       {edge && (
         <div className={`mt-2.5 rounded-lg border px-2.5 py-2 ${dark ? "border-emerald-500/30 bg-emerald-500/10" : "border-emerald-200 bg-emerald-50"}`}>
@@ -663,7 +673,7 @@ function ReadyScannerSetups({ dark, scannerSummary }: { dark: boolean; scannerSu
   return (
     <section aria-label="Ready setups" className={`mt-4 rounded-2xl border p-3 sm:p-4 ${dark ? "border-[#272c38] bg-[#141821]" : "border-slate-200 bg-white/80"}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className={`m-0 text-sm font-extrabold ${dark ? "text-white" : "text-slate-950"}`}>Ready setups</h3>
+        <h3 className={`m-0 text-sm font-extrabold ${dark ? "text-white" : "text-slate-950"}`}>Ready options</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[0.7rem] font-bold ${toBuy.length > 0 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : dark ? "bg-slate-800 text-slate-400" : "bg-slate-100 text-slate-600"}`}>
           {toBuy.length} to buy
         </span>
@@ -747,6 +757,7 @@ export function AutoTradeSignals({ dark, scannerSummary }: { dark: boolean; scan
         <p className="m-0 mt-2 rounded-xl border border-rose-400 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700" role="alert">{expired ? t.loginExpired : noBroker ? t.needBroker : t.loadError}</p>
         {!expired && !noBroker && <button type="button" onClick={() => void refetch()} className={`mt-2 rounded-lg border px-2.5 py-1 text-xs font-semibold ${dark ? "border-[#2d3342] text-slate-200" : "border-slate-300 bg-white text-slate-700"}`}>{t.retry}</button>}
         <ReadyScannerSetups dark={dark} scannerSummary={scannerSummary} />
+        <ReadyFutures dark={dark} />
       </section>
     );
   }
@@ -849,6 +860,7 @@ export function AutoTradeSignals({ dark, scannerSummary }: { dark: boolean; scan
           )}
           {data.record && data.record.losingStreak >= 3 && <p className="m-0 mt-2 rounded-lg bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-700">{t.streak(data.record.losingStreak, data.guide?.longestLosingRun ?? 12)}</p>}
           <ReadyScannerSetups dark={dark} scannerSummary={scannerSummary} />
+          <ReadyFutures dark={dark} />
           {/* 4. Only for people who already bought today */}
           <TodayList t={t} rows={rows} dark={dark} liveKeys={new Set(strongOnes.map((s) => `${s.symbol}|${s.experiment}|${s.action === "BUY_CALL" ? "CE" : "PE"}`))} />
           {data.record && data.record.all.trades > 0 && (

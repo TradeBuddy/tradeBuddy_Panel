@@ -691,6 +691,10 @@ export interface RankedOpportunityDto {
   prediction?: Pick<PredictionDto, "direction" | "probabilityUp" | "directionConfidence" | "expectedRange" | "summary" | "validUntil"> | null;
   decay?: { travelledFraction: number; spotAtVersion: number; expectedMoveAtVersion: number | null } | null;
   heldBack?: string[];
+  /** READY by today's result only: today's profit per lot and what it is based on. */
+  todayNote?: string | null;
+  /** Fits this trade type's tested rule (server strategyPlaybook.ts): label, when to exit, and the past-test detail. */
+  bestFit?: { id: string; label: string; exit: string; detail: string } | null;
   decision?: RadarDecision;
   recommendationState?: RecommendationState;
   confidenceLevels?: ConfidenceLevelsDto;

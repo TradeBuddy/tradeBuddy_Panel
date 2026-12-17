@@ -17,7 +17,7 @@ import { playAlertSound } from "../notifications/attention";
 
 /**
  * Futures Radar "alert me": watch a contract + trading style; the server checks it after every radar cycle and writes a
- * notification when it moves up to Almost ready / Research / Ready. This file holds the bell toggle, the panel listing
+ * notification when it moves up to Watch or Ready. This file holds the bell toggle, the panel listing
  * the user's alerts, and the app-wide watcher that pops new ones on any page.
  */
 
@@ -29,7 +29,7 @@ const ago = (iso: string) => {
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 
-/** The bell on a contract: on = you'll be told when it moves up to Almost ready / Research / Ready. */
+/** The bell on a contract: on = you'll be told when it moves up to Watch or Ready. */
 export function AlertBell({
   instrument,
   profile,
@@ -66,8 +66,8 @@ export function AlertBell({
       title={
         error ??
         (on
-          ? `Alerts on - you'll be told when ${instrument} (${PROFILE_TEXT[profile]}) moves up to Almost ready, Research or Ready. Click to stop.`
-          : `Alert me when ${instrument} (${PROFILE_TEXT[profile]}) moves up to Almost ready, Research or Ready`)
+          ? `Alerts on - you'll be told when ${instrument} (${PROFILE_TEXT[profile]}) moves up to Watch or Ready. Click to stop.`
+          : `Alert me when ${instrument} (${PROFILE_TEXT[profile]}) moves up to Watch or Ready`)
       }
       className={`inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
         compact ? "w-7 px-0" : "px-2.5"
@@ -103,7 +103,7 @@ export function YourAlertsPanel() {
             Your alerts
           </strong>
           <span className="mt-0.5 block text-xs text-slate-600 dark:text-slate-400">
-            You&apos;re told here and on any page when a watched contract moves up to Almost ready, Research or Ready.
+            You&apos;re told here and on any page when a watched contract moves up to Watch or Ready.
           </span>
         </div>
         {!!notes?.unread && (

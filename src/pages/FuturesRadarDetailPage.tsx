@@ -17,6 +17,7 @@ import {
   type FuturesProfile,
   type FuturesSignal,
 } from "../api/futuresApi";
+import { uiStatus } from "./FuturesRadarPage";
 import {
   CapitalPanel,
   IntelPanel,
@@ -61,7 +62,7 @@ function statusBadgeCls(status: string, dark: boolean): string {
   if (status === "READY") {
     return dark ? "border border-emerald-500/50 bg-emerald-500/15 text-emerald-300" : "border border-emerald-200 bg-emerald-50 text-emerald-700";
   }
-  if (status === "WATCH" || status === "EMERGING") {
+  if (status === "WATCH") {
     return dark ? "border border-amber-500/45 bg-amber-500/15 text-amber-300" : "border border-amber-200 bg-amber-50 text-amber-800";
   }
   if (status === "REJECTED" || status === "AVOID") {
@@ -171,9 +172,12 @@ export function FuturesRadarDetailPage() {
               <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${signalBadgeCls(p.signal, dark)}`}>
                 {p.signal === "NO_TRADE" ? "NO TRADE" : p.signal}
               </span>
-              <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadgeCls(p.status, dark)}`}>
-                {label(p.status)}
-              </span>
+              {/* Only Ready, Watch and Avoid are shown as a status. */}
+              {uiStatus(p) && (
+                <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadgeCls(uiStatus(p)!, dark)}`}>
+                  {label(uiStatus(p)!)}
+                </span>
+              )}
               {p.personalBlock && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-loss-soft px-2.5 py-0.5 text-xs font-semibold text-loss">
                   <Ban size={12} /> {p.personalBlock}

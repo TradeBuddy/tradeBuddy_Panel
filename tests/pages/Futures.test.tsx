@@ -19,6 +19,7 @@ let statusError = false;
 const setFlag = vi.fn();
 let market: { data?: FuturesMarketDataDto; error?: unknown; isLoading: boolean } = { isLoading: false };
 const marketArgs = vi.fn();
+let radarByProfile: Record<string, { data?: FuturesRadarDto; error?: unknown; isLoading: boolean }> | null = null;
 let radar: { data?: FuturesRadarDto; error?: unknown; isLoading: boolean } = { isLoading: false };
 let rollover: { data?: unknown; isLoading: boolean } = { isLoading: false };
 let predictions: { data?: unknown; isLoading: boolean } = { isLoading: false };
@@ -61,7 +62,7 @@ vi.mock("../../src/api/futuresApi", async (importOriginal) => ({
   },
   useGetFuturesRadarQuery: (args: unknown) => {
     radarArgs(args);
-    return radar;
+    return radarByProfile?.[(args as { profile: string }).profile] ?? radar;
   },
   useGetFuturesEvidenceQuery: () => ({ data: evidence }),
   useGetFuturesSignalsQuery: (args: { lifecycle?: string }) => ({ data: args.lifecycle === "ACTIVE" ? activeSignals : undefined }),
@@ -102,6 +103,7 @@ const { AdminFuturesPage } = await import("../../src/pages/AdminFuturesPage");
 const { FuturesOverviewPage } = await import("../../src/pages/FuturesOverviewPage");
 const { FuturesMarketTable } = await import("../../src/features/futures/FuturesMarketTable");
 const { FuturesRadarPage, sizeReason } = await import("../../src/pages/FuturesRadarPage");
+const { ReadyFutures } = await import("../../src/features/futures/ReadyFutures");
 const { RadarSegmentLayout } = await import("../../src/features/radar/RadarSegmentLayout");
 const { FuturesRadarDetailPage } = await import("../../src/pages/FuturesRadarDetailPage");
 const { FuturesPaperPage } = await import("../../src/pages/FuturesPaperPage");
@@ -331,20 +333,18 @@ describe("Futures Radar page (laid out like the Options Market Scanner)", () => 
     scenarioPerLot: { netProfitAtTarget1: 7400, netProfitAtTarget2: 12900, netLossAtStop: 5100 }, rejectionReasons: [], ...o,
   });
 
-  it("a contract with a call is a scanner card - view, status, risk / reward, plan - with three actions: lock, watchlist, details", async () => {
+  it("a contract with a call is a scanner card - view, status, risk / reward, plan - with three actions: lock, watchlist, details", () => {
     status = paperOn();
-    radar = { data: radarData([sbin(), prediction()]), isLoading: false };
-    const user = userEvent.setup();
+    radar = { data: radarData([sbin(), prediction({ signal: "NO_TRADE", classification: { direction: "NEUTRAL", status: "NO_TRADE", reasonCodes: ["NEUTRAL_BIAS"], reasons: [] } as never })]), isLoading: false };
     renderRadar();
     expect(screen.getByRole("heading", { name: "Futures Radar" })).toBeInTheDocument();
     // Above the cards, like the scanner: the KPI strip, the toolbar and the results header.
-    expect(screen.getByText("Signals now")).toBeInTheDocument();
-    expect(screen.getByText("0 buy · 1 sell")).toBeInTheDocument();
+    expect(screen.getByText("passed every entry check")).toBeInTheDocument();
     expect(screen.getByText("Futures opportunities")).toBeInTheDocument();
-    expect(screen.getByText("1 of 2 shown")).toBeInTheDocument();
+    expect(screen.getByText("1 shown")).toBeInTheDocument();
     const card = within(screen.getByRole("article", { name: "SBIN SELL" }));
     expect(card.getByText("Bearish view · SELL")).toBeInTheDocument();
-    expect(card.getByText("Ready to trade")).toBeInTheDocument();
+    expect(card.getByText("Ready")).toBeInTheDocument();
     expect(card.getByText("Entry 805–806 · SL 812 · T1 800")).toBeInTheDocument();
     expect(card.getByText("+₹7,400")).toBeInTheDocument();
     expect(card.getByText("−₹5,100")).toBeInTheDocument();
@@ -353,13 +353,11 @@ describe("Futures Radar page (laid out like the Options Market Scanner)", () => 
     expect(card.getByRole("button", { name: "Lock SBIN SELL" })).toBeEnabled();
     expect(card.getByRole("button", { name: "Add SBIN to watchlist" })).toBeInTheDocument();
     expect(card.getByRole("link", { name: "View SBIN details" })).toHaveAttribute("href", "/futures/radar/SWING/SBIN");
-    // The no-trade contract is a one-line row, folded away until asked for; the old panels are gone.
+    // Only Ready, Watch and Avoid are listed: a contract with no setup isn't on the page at all.
     expect(screen.queryByText("HDFCBANK")).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByText(/Why you mostly see NO TRADE/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Show contracts with no trade (1)" }));
-    expect(screen.getByLabelText("HDFCBANK No trade")).toBeInTheDocument();
-    expect(screen.getByText("2 of 2 shown")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /no trade/i })).toBeNull();
   });
 
   it("Cards | Table: the table has the same facts and the same three actions per row, and the choice is remembered", async () => {
@@ -371,14 +369,14 @@ describe("Futures Radar page (laid out like the Options Market Scanner)", () => 
     const table = within(screen.getByRole("table", { name: "Futures opportunities" }));
     const row = within(table.getByLabelText("SBIN row"));
     expect(row.getByText("SELL")).toBeInTheDocument();
-    expect(row.getByText("Ready to trade")).toBeInTheDocument();
+    expect(row.getByText("Ready")).toBeInTheDocument();
     expect(row.getByText("805–806")).toBeInTheDocument();
     expect(row.getByText("−₹5,100")).toBeInTheDocument();
     expect(row.getByText("+₹7,400")).toBeInTheDocument();
     expect(row.getByRole("button", { name: "Lock SBIN SELL" })).toBeEnabled();
     expect(row.getByRole("button", { name: "Add SBIN to watchlist" })).toBeInTheDocument();
     expect(row.getByRole("link", { name: "View SBIN details" })).toBeInTheDocument();
-    expect(table.queryByLabelText("HDFCBANK row")).toBeNull(); // no-trade rows only when asked for
+    expect(table.queryByLabelText("HDFCBANK row")).toBeNull(); // no setup = not listed
     view.unmount();
     renderRadar();
     expect(screen.getByRole("table", { name: "Futures opportunities" })).toBeInTheDocument();
@@ -398,13 +396,13 @@ describe("Futures Radar page (laid out like the Options Market Scanner)", () => 
     expect(placeOrder).toHaveBeenLastCalledWith(expect.objectContaining({ instrumentKey: "NSE_FO|1", side: "SELL", lots: 1, stopLoss: 812, target: 790, predictionId: "SBIN:SWING:1" }));
   });
 
-  it("an almost-ready call says what it is waiting for; with paper trading off, Lock is disabled", () => {
+  it("a Watch call says what it is waiting for; with paper trading off, Lock is disabled", () => {
     status = radarOn();
     const watch = sbin({ status: "WATCH", classification: { direction: "SELL", status: "WATCH", reasonCodes: ["SCORE_BELOW_READY"], reasons: [{ code: "SCORE_BELOW_READY", message: "SELL: score 70.0 below 75" }] } as never });
     radar = { data: radarData([watch]), isLoading: false };
     renderRadar();
     const card = within(screen.getByRole("article", { name: "SBIN SELL" }));
-    expect(card.getByText("Almost ready")).toBeInTheDocument();
+    expect(card.getByText("Watch")).toBeInTheDocument();
     expect(card.getByText("Signs not strong enough yet")).toBeInTheDocument();
     expect(card.getByRole("button", { name: "Lock SBIN SELL" })).toBeDisabled();
   });
@@ -419,9 +417,9 @@ describe("Futures Radar page (laid out like the Options Market Scanner)", () => 
     ]), isLoading: false };
     renderRadar();
     const why = within(screen.getByRole("region", { name: "Why not Ready" }));
-    expect(why.getByText(/Why nothing is Ready - 3 of 3 contracts/)).toBeInTheDocument();
+    expect(why.getByText(/Why nothing is Ready - 2 of 2 contracts/)).toBeInTheDocument();
     const items = why.getAllByRole("listitem").map((li) => li.textContent);
-    expect(items).toEqual(["Strategy not proven in past testing yet (2)", "Signs not strong enough yet (1)", "No clear direction (1)"]);
+    expect(items).toEqual(["Strategy not proven in past testing yet (2)", "Signs not strong enough yet (1)"]);
     const card = within(screen.getByRole("article", { name: "TCS SELL" }));
     expect(card.getByText("Not Ready because:")).toBeInTheDocument();
     expect(card.getByText("Strategy not proven in past testing yet")).toBeInTheDocument();
@@ -448,6 +446,51 @@ describe("Futures Radar page (laid out like the Options Market Scanner)", () => 
   it("sizeReason: an unaffordable lot says how much capital it needs", () => {
     const big = prediction({ eligibility: { status: "BLOCKED", reasons: [], capital: 1_000_000, riskBudget: 2_500, riskPerLot: 12_850, riskLots: 0, marginPerLot: 150_000, marginIsEstimate: true, marginLots: 3, permittedLots: 0, notionalPerLot: 750_000, openPositions: 0, maxOpenPositions: 3 } as never });
     expect(sizeReason(big)).toMatch(/needs about ₹51\.4 lakh capital at your risk %/);
+  });
+});
+
+describe("Ready futures in Trade Signals", () => {
+  const cls = (st: string, codes: string[] = []) => ({ direction: "BUY", status: st, reasonCodes: codes, reasons: [] }) as never;
+  const buy = (o: Partial<FuturesPredictionDto>) => prediction({ signal: "BUY", status: "READY", entryRange: { minimum: 100, maximum: 101 }, stopLoss: 98, classification: cls("READY"), ...o });
+  const show = () => render(<MemoryRouter><ReadyFutures dark={false} /></MemoryRouter>);
+  afterEach(() => { radarByProfile = null; });
+
+  it("lists only Ready futures, from every trading style, each naming its style", () => {
+    status = radarOn();
+    radarByProfile = {
+      INTRADAY: { data: radarData([buy({ predictionId: "1", instrument: "LT", profile: "INTRADAY" }), buy({ predictionId: "2", instrument: "CIPLA", profile: "INTRADAY", status: "WATCH", classification: cls("WATCH") })]), isLoading: false },
+      SWING: { data: radarData([buy({ predictionId: "3", instrument: "LT", profile: "SWING" }), buy({ predictionId: "4", instrument: "TCS", profile: "SWING", classification: cls("AVOID") })]), isLoading: false },
+      POSITIONAL: { data: radarData([]), isLoading: false },
+    };
+    show();
+    expect(screen.getByText("2 ready")).toBeInTheDocument();
+    expect(screen.getAllByRole("article", { name: "LT BUY" })).toHaveLength(2);
+    expect(screen.getByText("Bullish view · BUY · Intraday")).toBeInTheDocument();
+    expect(screen.getByText("Bullish view · BUY · Swing")).toBeInTheDocument();
+    expect(screen.queryByText("CIPLA")).toBeNull();
+    expect(screen.queryByText("TCS")).toBeNull();
+  });
+
+  it("says so when nothing is Ready, and when it is too late for new entries today", () => {
+    status = radarOn();
+    radar = { data: radarData([]), isLoading: false };
+    const view = show();
+    expect(screen.getByText("No futures are Ready right now.")).toBeInTheDocument();
+    view.unmount();
+    radar = { data: radarData([buy({ signal: "NO_TRADE", status: "WATCH", classification: cls("WATCH", ["INTRADAY_CUTOFF"]) })]), isLoading: false };
+    show();
+    expect(screen.getByText(/came too late for a new entry today/)).toBeInTheDocument();
+  });
+
+  it("a failed refresh never leaves an old Ready on screen; nothing shows while the radar is off", () => {
+    status = radarOn();
+    radar = { data: radarData([buy({ instrument: "LT" })]), error: { message: "down" }, isLoading: false };
+    const view = show();
+    expect(screen.getByText(/Couldn.t load futures/)).toBeInTheDocument();
+    expect(screen.queryByRole("article")).toBeNull();
+    view.unmount();
+    status = allOff();
+    expect(show().container).toBeEmptyDOMElement();
   });
 });
 

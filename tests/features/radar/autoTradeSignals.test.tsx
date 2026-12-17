@@ -19,6 +19,9 @@ vi.mock("../../../src/components/WatchStar", () => ({ WatchStar: () => null }));
 vi.mock("../../../src/components/OiChainButton", () => ({ OiChainButton: () => null }));
 vi.mock("../../../src/components/LockTradeButton", () => ({ LockTradeButton: () => null }));
 
+// Has its own tests (tests/pages/Futures.test.tsx); here only that the tab includes it.
+vi.mock("../../../src/features/futures/ReadyFutures", () => ({ ReadyFutures: () => <div data-testid="ready-futures" /> }));
+
 vi.mock("../../../src/api/opportunityApi", () => ({
   useGetPreferencesQuery: () => ({ data: state.capital ? { accountCapital: state.capital, maxRiskPerTradePercent: 1, riskLevel: "MODERATE", perTradeLossCaps: { CONSERVATIVE: 10000, MODERATE: 25000, AGGRESSIVE: 50000 } } : undefined }),
 }));
@@ -310,6 +313,18 @@ describe("your own limit per trade (Preferences)", () => {
   });
 });
 
+describe("Ready futures", () => {
+  it("are part of the tab, also while the option signals can't load", () => {
+    render(<MemoryRouter><AutoTradeSignals dark={false} /></MemoryRouter>);
+    expect(screen.getByTestId("ready-futures")).toBeTruthy();
+    cleanup();
+    state.error = 500;
+    render(<MemoryRouter><AutoTradeSignals dark={false} /></MemoryRouter>);
+    expect(screen.getByTestId("ready-futures")).toBeTruthy();
+    state.error = null;
+  });
+});
+
 describe("Ready setups from Market Scanner", () => {
   const legs = [
     { action: "BUY", strike: 2220, optionType: "CE", instrumentKey: "L1", expiry: "2026-12-29", bid: 61.5, ask: 62, lotSize: 300 },
@@ -329,7 +344,7 @@ describe("Ready setups from Market Scanner", () => {
     const watchOnly = { ...bullCall, underlyingSymbol: "ADANIPORTS", status: "WATCH", recommendationState: "WATCH" };
     scannerMock.data = { topOpportunities: [bullCall, watchOnly] };
     view();
-    expect(screen.getByText("Ready setups")).toBeTruthy();
+    expect(screen.getByText("Ready options")).toBeTruthy();
     expect(screen.getByText("1 to buy")).toBeTruthy();
     const card = screen.getByRole("article", { name: "HINDUNILVR Bull Call Spread" });
     // Leads with what it is expected to make after the spread and charges.
