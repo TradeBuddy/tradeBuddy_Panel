@@ -39,6 +39,7 @@ import { UNREAD_ALERTS_ARGS } from "./NotificationCenter";
 import { useIsAdmin } from "../features/auth/adminSession";
 import { useUnseenSignals } from "../features/radar/SignalTimeline";
 import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
+import { AutoTradingSidebarSwitch } from "./AutoTradingToggle";
 
 const DISCOVER_ITEMS = [
   { to: "/radar", label: "Radar", icon: Radar, end: false },
@@ -443,6 +444,7 @@ export function Navbar({ mobileOpen = false, onCloseMobile }: { mobileOpen?: boo
 
       {/* Bottom Workspace Theme & Action Footer */}
       <div className="sidebar-footer">
+        {!isAdmin && <AutoTradingSidebarSwitch dark={dark} />}
         {!isAdmin && (
           <div
             className={`sidebar-risk-card rounded-xl border px-3 py-2 ${

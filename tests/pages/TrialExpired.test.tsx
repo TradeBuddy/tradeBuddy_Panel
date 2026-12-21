@@ -27,7 +27,11 @@ vi.mock("../../src/app/hooks", () => ({
   useAppDispatch: () => vi.fn(),
 }));
 // The sidebar's unrelated live widgets.
-vi.mock("../../src/api/tradeAlertsApi", () => ({ useGetTradeAlertsQuery: () => ({ data: undefined }) }));
+vi.mock("../../src/api/tradeAlertsApi", () => ({
+  useGetTradeAlertsQuery: () => ({ data: undefined }),
+  useGetTradeAlertPrefsQuery: () => ({ data: undefined, isFetching: false, isError: false, refetch: () => {} }),
+  useUpdateTradeAlertPrefsMutation: () => [() => ({ unwrap: () => Promise.resolve({}) }), { isLoading: false, isError: false }],
+}));
 vi.mock("../../src/features/radar/SignalTimeline", () => ({ useUnseenSignals: () => 0 }));
 vi.mock("../../src/components/SocketStatus", () => ({ SocketStatus: () => null }));
 vi.mock("../../src/components/NotificationCenter", () => ({ UNREAD_ALERTS_ARGS: {} }));

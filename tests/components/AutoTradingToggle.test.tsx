@@ -9,7 +9,7 @@ vi.mock("../../src/api/tradeAlertsApi", () => ({
   useGetTradeAlertPrefsQuery: () => ({ ...current, isFetching: false, refetch: vi.fn() }),
   useUpdateTradeAlertPrefsMutation: () => [update, { isLoading: false, isError: false }],
 }));
-import { AutoTradingToggle } from "../../src/components/AutoTradingToggle";
+import { AutoTradingSidebarSwitch, AutoTradingToggle } from "../../src/components/AutoTradingToggle";
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -75,5 +75,35 @@ describe("auto trading dashboard toggle", () => {
       expect(screen.getByText("Enable auto trading")).toBeInTheDocument();
       expect(screen.getByText("Auto trading · Paper")).toBeInTheDocument();
     });
+  });
+});
+
+describe("auto trading sidebar switch", () => {
+  it("enables auto trading from the sidebar", async () => {
+    render(<AutoTradingSidebarSwitch dark={false} />);
+    const button = screen.getByRole("switch", { name: "Auto trading" });
+    expect(button).toHaveAttribute("aria-checked", "false");
+    expect(button).toHaveTextContent("Enable");
+    await userEvent.click(button);
+    expect(update).toHaveBeenCalledWith({ autoPilotEnabled: true });
+  });
+  it("shows On and turns it off when already enabled", async () => {
+    current.data = { overrides: { autoPilotEnabled: true } };
+    render(<AutoTradingSidebarSwitch dark />);
+    const button = screen.getByRole("switch", { name: "Auto trading" });
+    expect(button).toHaveTextContent("On");
+    await userEvent.click(button);
+    expect(update).toHaveBeenCalledWith({ autoPilotEnabled: false });
+  });
+  it("is disabled with an error when settings cannot be loaded", () => {
+    current.data = undefined;
+    current.isError = true;
+    render(<AutoTradingSidebarSwitch dark={false} />);
+    expect(screen.getByRole("switch")).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load");
+  });
+  it("is hidden for drishti@gmail.com like the dashboard card", () => {
+    const { container } = render(<AutoTradingSidebarSwitch dark={false} userEmail="drishti@gmail.com" />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
