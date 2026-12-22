@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+.git/
+.vscode/
+.DS_Store
+coverage/
+*.log
+__preview.html
+__preview.tsx
+_shot*.mjs
