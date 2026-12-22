@@ -457,12 +457,15 @@ describe("Ready futures in Trade Signals", () => {
 
   it("lists only Ready futures, from every trading style, each naming its style", () => {
     status = radarOn();
-    radarByProfile = {
-      INTRADAY: { data: radarData([buy({ predictionId: "1", instrument: "LT", profile: "INTRADAY" }), buy({ predictionId: "2", instrument: "CIPLA", profile: "INTRADAY", status: "WATCH", classification: cls("WATCH") })]), isLoading: false },
-      SWING: { data: radarData([buy({ predictionId: "3", instrument: "LT", profile: "SWING" }), buy({ predictionId: "4", instrument: "TCS", profile: "SWING", classification: cls("AVOID") })]), isLoading: false },
-      POSITIONAL: { data: radarData([]), isLoading: false },
-    };
+    radarArgs.mockClear();
+    radar = { data: radarData([
+      buy({ predictionId: "1", instrument: "LT", profile: "INTRADAY" }), buy({ predictionId: "2", instrument: "CIPLA", profile: "INTRADAY", status: "WATCH", classification: cls("WATCH") }),
+      buy({ predictionId: "3", instrument: "LT", profile: "SWING" }), buy({ predictionId: "4", instrument: "TCS", profile: "SWING", classification: cls("AVOID") }),
+    ]), isLoading: false };
     show();
+    // One request for every style, only the statuses the box reads - not the whole radar once per style.
+    expect(radarArgs.mock.calls.map(([args]) => args)).toEqual(expect.arrayContaining([{ classStatus: "READY,WATCH,AVOID" }]));
+    expect(radarArgs.mock.calls.some(([args]) => (args as { profile?: string }).profile)).toBe(false);
     expect(screen.getByText("2 ready")).toBeInTheDocument();
     expect(screen.getAllByRole("article", { name: "LT BUY" })).toHaveLength(2);
     expect(screen.getByText("Bullish view · BUY · Intraday")).toBeInTheDocument();

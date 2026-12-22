@@ -336,7 +336,8 @@ export interface FuturesRadarArgs {
   minRewardRisk?: number;
   maxRiskPerLot?: number;
   maxMarginPerLot?: number;
-  classStatus?: ClassificationStatus;
+  /** One status, or several joined by commas ("READY,WATCH,AVOID"). */
+  classStatus?: ClassificationStatus | `${ClassificationStatus},${string}`;
   direction?: "BUY" | "SELL" | "NEUTRAL";
   profile?: FuturesProfile;
   segment?: FuturesSegment;
