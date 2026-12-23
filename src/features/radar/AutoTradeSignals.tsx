@@ -107,7 +107,7 @@ const TEXT = {
     first: (at: string, p: string, max: string) => `First shown at ${at} for ${p} - skip it if the price is now above ${max}.`,
     gtt: (t: string | null, sl: string | null) => `After buying, place a GTT / OCO order at your broker${t ? `: target ${t}` : ""}${sl ? `${t ? "," : ":"} stop-loss ${sl}` : ""}.`,
     slNote: (s: string, lvl: number) => `The stop-loss price is worked out from ${s} ${lvl}, so it can differ a little.`,
-    trail: (p: string) => `Once it reaches ${p}, sell if it falls 25% from its highest price.`,
+    trail: (p: string) => `Once it reaches ${p}, sell when less than 70% of its best profit is left.`,
     why: "Why", testing: "In testing (simulated prices)",
     todayTitleOpen: "Already bought today's signal?", todayTitleDone: "Today's signals",
     stillOk: "STILL OK TO BUY", holdBadge: "KEEP HOLDING", sellBadge: "SELL NOW", done: "CLOSED",

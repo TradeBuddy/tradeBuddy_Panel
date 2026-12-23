@@ -65,7 +65,7 @@ export function AutoTradingToggle({ userEmail }: AutoTradingToggleProps = {}) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold text-ink">Auto trading · Paper</h2>
-          <p className="mt-1 text-2xs text-ink-muted">Automatically open and close qualifying paper trades - options and futures. Disabled by default; your choice is saved to your account.</p>
+          <p className="mt-1 text-2xs text-ink-muted">Automatically open and close qualifying paper trades - options and futures. Trades you bought yourself are also closed when their plan says exit, except ones entered at your own prices or matched to your broker. Disabled by default; your choice is saved to your account.</p>
           <p className="mt-1 text-2xs font-semibold text-ink">Paper = practice only. No real money is used, and the profits and losses it shows are not real.</p>
           <p className="mt-1 text-2xs text-ink-faint">Runs during market hours when the server allows auto trading. Disabling stops automatic entries and exits; existing positions stay open.</p>
         </div>

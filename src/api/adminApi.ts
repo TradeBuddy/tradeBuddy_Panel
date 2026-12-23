@@ -189,6 +189,8 @@ export interface AdminUserDetail extends AdminUserCard {
   autoPilotDetail?: {
     enabled: boolean;
     horizonDays: number;
+    /** Options shown Ready today are bought, whatever past tests say - older servers omit it. */
+    buysReadyToday?: boolean;
     proven: { INDEX: string[]; STOCK: string[] };
     symbols: string[] | null;
     managedIds: string[];

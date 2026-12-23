@@ -167,14 +167,14 @@ export function AdminUserDetailPage(): JSX.Element {
         <Section title="Auto-pilot right now">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 14 }}>
             <Fact label="Status" value={ap.enabled ? "On" : "Off"} color={ap.enabled ? PROFIT : MUTED} sub={ap.symbols ? `Only ${ap.symbols.join(", ")}` : "Markets from the user's preferences"} />
-            <Fact label="Judged on a hold of" value={`${ap.horizonDays} day${ap.horizonDays === 1 ? "" : "s"}`} sub={`Proven - indices: ${ap.proven.INDEX.map(words).join(", ") || "nothing"} · stocks: ${ap.proven.STOCK.map(words).join(", ") || "nothing"}`} />
+            <Fact label="Judged on a hold of" value={`${ap.horizonDays} day${ap.horizonDays === 1 ? "" : "s"}`} sub={ap.buysReadyToday ? "Buys what shows Ready today" : `Proven - indices: ${ap.proven.INDEX.map(words).join(", ") || "nothing"} · stocks: ${ap.proven.STOCK.map(words).join(", ") || "nothing"}`} />
             <Fact
               label="Today (auto-pilot, realized)"
               value={inr(ap.today.realized)}
               color={pnlColor(ap.today.realized)}
               sub={ap.today.lossLimit === null ? "No daily loss limit" : `Buying pauses at a ${inr(ap.today.lossLimit)} loss for the day (incl. open)`}
             />
-            <Fact label="Auto-watched" value={String(ap.autoWatched)} sub={`${managed.size} position${managed.size === 1 ? "" : "s"} managed · ${ap.experiments.length} experiment${ap.experiments.length === 1 ? "" : "s"} open`} />
+            <Fact label="Auto-watched" value={String(ap.autoWatched)} sub={`${user.autoPilot.managed} position${user.autoPilot.managed === 1 ? "" : "s"} managed · ${ap.experiments.length} experiment${ap.experiments.length === 1 ? "" : "s"} open`} />
           </div>
           {ap.blocked.length > 0 && (
             <div style={{ marginTop: 12, fontSize: 12 }}>
