@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Briefcase, LogOut } from "lucide-react";
 import { useCancelPaperOrderMutation, useClosePaperPositionMutation, useGetPaperAccountQuery, useGetPaperHistoryQuery, useGetPaperOrdersQuery } from "../../api/futuresApi";
+import { FuturesAutoPilot } from "./FuturesAutoPilot";
 import { inr, pnlTone, rupees } from "./FuturesGuard";
 
 /**
@@ -47,6 +48,7 @@ export function FuturesHoldings() {
         <Tile title="Today's P&L" value={rupees(a.todayPnl)} tone={pnlTone(a.todayPnl)} sub={`${a.closedTrades} closed trade${a.closedTrades === 1 ? "" : "s"} in total`} />
         <Tile title="Virtual account" value={rupees(a.equity)} sub={`margin used ${rupees(a.blockedMargin)} · free ${rupees(a.available)}`} />
       </div>
+      <FuturesAutoPilot />
       {error && <p className="mb-3 text-sm text-loss" role="alert">{error}</p>}
 
       {data.positions.length === 0 ? (

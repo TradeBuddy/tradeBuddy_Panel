@@ -115,6 +115,8 @@ export interface TodayReadyDto {
   /** 1 lot taken when it was shown and closed now, after charges. Null = price not available. */
   pnl: number | null;
   target: number | null; stop: number | null; link: string | null;
+  /** Futures: how it ended (outcome code), or ENTRY_PENDING while its entry price has not been reached. */
+  result?: string | null;
 }
 export interface AutoSignalsDto {
   asOf: string;

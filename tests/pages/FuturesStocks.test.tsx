@@ -34,6 +34,8 @@ vi.mock("../../src/api/futuresApi", async (importOriginal) => ({
   useGetFuturesRadarQuery: () => ({ data: undefined, isLoading: false }),
   usePreviewPaperOrderMutation: () => [vi.fn(), { isLoading: false }],
   usePlacePaperOrderMutation: () => [placeOrder, { isLoading: false }],
+  useGetFuturesAutoPilotQuery: () => ({ data: { enabled: true, includeResearch: false, paperOnly: true, capital: 1000000, riskPerTradePct: 2, trades: [], waiting: [] }, isError: false }),
+  useSetFuturesAutoPilotMutation: () => [vi.fn(), { isLoading: false }],
   useGetPaperAccountQuery: () => ({ data: account, isLoading: false, isError: false }),
   useGetPaperOrdersQuery: () => ({ data: [{ id: "o1", clientOrderId: "c1", tradingSymbol: "NIFTY FUT 29 DEC 26", side: "SELL", intent: "OPEN", orderType: "LIMIT", lots: 1, quantity: 65, limitPrice: "25900", stopLoss: "26000", target: null, status: "PENDING", filledQty: 0, avgFillPrice: null, charges: "0", rejectReason: null, createdAt: new Date().toISOString() }] }),
   useGetPaperHistoryQuery: () => ({ data: [{ id: "h1", underlying: "SBIN", tradingSymbol: "SBIN FUT 29 DEC 26", direction: "SHORT", lots: 1, quantity: 750, entryPrice: 810, exitPrice: 800, exitReason: "TARGET", stopLoss: 815, target: 800, grossPnl: 7500, charges: 120, netPnl: 7380, rMultiple: 1.9, mfe: 10, mae: 2, openedAt: new Date().toISOString(), closedAt: new Date().toISOString(), predictionId: null }] }),
@@ -91,6 +93,7 @@ describe("Current Holdings → Futures", () => {
     closePosition.mockReturnValue({ unwrap: () => Promise.resolve({}) });
     const user = userEvent.setup();
     render(<MemoryRouter><FuturesHoldings /></MemoryRouter>);
+    expect(screen.getByRole("switch", { name: "Futures auto-pilot" })).toBeChecked();
     expect(within(screen.getByLabelText("Futures holdings summary")).getByText("Open positions").nextSibling).toHaveTextContent("1");
     const open = within(screen.getByRole("region", { name: "Open futures positions" }));
     expect(open.getByText("RELIANCE")).toBeInTheDocument();

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { Bot } from "lucide-react";
 import { useGetFuturesAutoPilotQuery, useSetFuturesAutoPilotMutation } from "../../api/futuresApi";
 import { inr, pnlTone, rupees } from "./FuturesGuard";
@@ -39,15 +38,11 @@ export function FuturesAutoPilot() {
         </label>
       </div>
       <p className="m-0 mt-2 text-sm text-ink-muted">
-        When it&apos;s on, it buys or sells futures <strong>in this practice account</strong> on each Futures Radar signal, using the signal&apos;s stop-loss and target, and exits at the signal&apos;s time limit. It never places a real order.
+        When it&apos;s on, it buys or sells futures <strong>in this practice account</strong> on each Ready futures signal, using the signal&apos;s stop-loss and target, and exits at the signal&apos;s time limit. It turns on together with Auto trading; use this switch to change futures only. It never places a real order.
       </p>
-      {on && data && data.capital === null && (
-        <p className="m-0 mt-2 text-sm text-loss" role="alert">Set your trading capital in <Link to="/preferences" className="underline">Preferences</Link>. Without it the auto-pilot can&apos;t size a trade, so it won&apos;t place any.</p>
-      )}
       {on && data && (
         <p className="m-0 mt-2 text-2xs text-ink-faint">
-          Size: up to {data.riskPerTradePct}% of your capital at risk per trade - kept lower than your own setting because it trades without asking you. No trade if one lot doesn&apos;t fit. It only buys while the price is inside the signal&apos;s entry zone, and each signal is tried once.
-          The radar only issues a signal when a strategy has passed its backtest, so some days it places nothing.
+          Size: from this practice account ({inr(data.capital)}), up to {data.riskPerTradePct}% at risk per trade. No trade if one lot doesn&apos;t fit. It only trades while the price is inside the signal&apos;s entry zone, and stops for the day at the account&apos;s daily loss limit.
         </p>
       )}
       {on && (

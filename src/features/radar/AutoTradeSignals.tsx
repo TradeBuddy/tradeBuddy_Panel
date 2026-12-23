@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { RESULT as FUTURES_RESULT } from "../futures/PastFutures";
 import { ArrowUpRight } from "lucide-react";
 import { useGetAutoSignalsQuery, useGetRadarTopOpportunitiesQuery, type AutoRecordDto, type AutoSignalDto, type AutoSignalsDto, type RadarPastSignalDto, type RadarSignalRecordDto, type RadarTodaySignalDto, type TodayReadyDto } from "../../api/radarApi";
 import type { RadarSummaryDto, RankedOpportunityDto } from "../../api/types";
@@ -343,16 +344,18 @@ function TodayRow({ t, r, dark }: { t: T; r: RadarTodaySignalDto; dark: boolean 
 
 /** One setup that was Ready today - stocks and indices, options and futures. */
 function ReadyRow({ r, dark }: { r: TodayReadyDto; dark: boolean }) {
+  const waiting = r.result === "ENTRY_PENDING";
+  const ended = !!r.result && !waiting;
   const soft = dark ? "text-slate-400" : "text-slate-500";
   return (
     <div className={`rounded-xl border px-3 py-2.5 text-xs ${dark ? "border-[#272c38] bg-[#171b24]" : "border-slate-200 bg-white"}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className={`flex flex-wrap items-center gap-1.5 text-sm font-bold ${dark ? "text-slate-100" : "text-slate-900"}`}>
-          <span className={`rounded px-1.5 py-0.5 text-[0.62rem] font-extrabold text-white ${r.ready ? "bg-emerald-600" : "bg-slate-500"}`}>{r.ready ? "READY NOW" : "EARLIER TODAY"}</span>
+          <span className={`rounded px-1.5 py-0.5 text-[0.62rem] font-extrabold text-white ${r.ready ? "bg-emerald-600" : "bg-slate-500"}`}>{r.ready ? "READY NOW" : ended ? "ENDED" : "EARLIER TODAY"}</span>
           {r.symbol} · {r.label}
           <span className={`text-xs font-normal ${soft}`}>· {r.kind === "FUTURE" ? "Futures" : "Options"}</span>
         </span>
-        {r.pnl === null ? <span className={soft}>Price not updating</span> : (
+        {r.pnl === null ? <span className={soft}>{waiting ? "Entry price not reached yet" : ended ? "" : "Price not updating"}</span> : (
           <span className={`text-sm font-extrabold tabular-nums ${r.pnl >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
             {signed(r.pnl)} <span className={`text-[0.65rem] font-semibold ${soft}`}>per lot</span>
           </span>
@@ -360,7 +363,7 @@ function ReadyRow({ r, dark }: { r: TodayReadyDto; dark: boolean }) {
       </div>
       <p className={`m-0 mt-1 ${dark ? "text-slate-300" : "text-slate-700"}`}>{r.contract} · shown at {timeIst(r.shownAt)}{r.target !== null && ` · Target ${px(r.target)}`}{r.stop !== null && ` · Stop-loss ${px(r.stop)}`}</p>
       <p className={`m-0 mt-1 ${soft}`}>
-        {r.ready ? "Still Ready." : "Not Ready any more - don't buy it now. This is only for people who already bought it."}
+        {ended ? `${FUTURES_RESULT[r.result!] ?? "Closed"} - this one is over.` : r.ready ? "Still Ready." : "Not Ready any more - don't buy it now. This is only for people who already bought it."}
         {r.link && <> <Link to={r.link} className="font-bold text-blue-600 no-underline dark:text-blue-400">See the plan →</Link></>}
       </p>
     </div>

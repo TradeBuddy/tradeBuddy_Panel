@@ -51,7 +51,8 @@ vi.mock("../../../src/api/radarApi", () => ({
         bySignal: {}, byVerdict: { STRONG: rec, OK: none, WEAK: none }, research, losingStreak: state.streak },
       todayReady: [
         { id: "r1", kind: "FUTURE", symbol: "INDIGO", label: "Intraday SELL", contract: "INDIGO DEC FUT", lotSize: 150, shownAt: iso(-30), ready: true, pnl: 1200, target: 4900, stop: 5050, link: "/futures/radar/INTRADAY/INDIGO" },
-        { id: "r2", kind: "OPTION", symbol: "RELIANCE", label: "Buy Put", contract: "BUY 1500 PE", lotSize: 500, shownAt: iso(-90), ready: false, pnl: null, target: null, stop: null, link: "/opportunity/RELIANCE/LONG_PUT" },
+        { id: "r2", kind: "OPTION", symbol: "RELIANCE", label: "Buy Put", contract: "BUY 1500 PE", lotSize: 500, shownAt: iso(-90), ready: false, pnl: null, target: null, stop: null, link: "/opportunity/RELIANCE/LONG_PUT", result: null },
+        { id: "r3", kind: "FUTURE", symbol: "MAXHEALTH", label: "Swing BUY", contract: "MAXHEALTH FUT 25 JAN 27", lotSize: 525, shownAt: iso(-100), ready: false, pnl: -8389, target: 1156.3, stop: 1127.5, link: "/futures/radar/SWING/MAXHEALTH", result: "STOP_LOSS_HIT" },
       ],
       todaySignals: [
         { id: "a", symbol: "NIFTY", experiment: "MIDDAY_MOMENTUM", optionType: "PE", contract: "NIFTY 08 DEC 25850 PE", lotSize: 65, shownAt: iso(-20), entryPremium: 120.4, targetPremium: 180.6, stopPremium: 104.1, indexStop: 25894.5,
@@ -131,7 +132,9 @@ describe("Already bought today's signal?", () => {
     expect(screen.getByText(/RELIANCE · Buy Put/)).toBeTruthy();
     expect(screen.getByText("Price not updating")).toBeTruthy();
     expect(screen.getByText(/Not Ready any more - don't buy it now/)).toBeTruthy();
-    expect(screen.getAllByText("See the plan →").map((a) => a.getAttribute("href"))).toEqual(["/futures/radar/INTRADAY/INDIGO", "/opportunity/RELIANCE/LONG_PUT"]);
+    expect(screen.getAllByText("See the plan →").map((a) => a.getAttribute("href"))).toEqual(["/futures/radar/INTRADAY/INDIGO", "/opportunity/RELIANCE/LONG_PUT", "/futures/radar/SWING/MAXHEALTH"]);
+    expect(screen.getByText(/MAXHEALTH · Swing BUY/)).toBeTruthy();
+    expect(screen.getByText(/Stop-loss hit - this one is over\./)).toBeTruthy();
   });
 });
 

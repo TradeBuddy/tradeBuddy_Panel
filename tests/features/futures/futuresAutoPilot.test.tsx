@@ -26,10 +26,11 @@ describe("Futures paper auto-pilot panel", () => {
     await userEvent.setup().click(screen.getByRole("switch", { name: "Futures auto-pilot" }));
     expect(save).toHaveBeenCalledWith({ enabled: true });
   });
-  it("when on without capital, says it can't trade", () => {
-    data = { ...base, enabled: true, capital: null };
+  it("when on, says it is sized from the practice account, not the user's own capital", () => {
+    data = { ...base, enabled: true, capital: 1000000, riskPerTradePct: 2 };
     view();
-    expect(screen.getByRole("alert")).toHaveTextContent("Set your trading capital");
+    expect(screen.getByText(/from this practice account \(.*10,00,000.*\), up to 2% at risk/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
   it("lists its trades with results, marks research, and shows why it skipped", () => {
     data = { ...base, enabled: true, waiting: [{ signalId: "s2", at: "2026-12-03T05:31:00Z", reason: "price outside the entry zone" }], trades: [

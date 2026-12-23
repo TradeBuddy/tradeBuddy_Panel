@@ -9,7 +9,7 @@ import { useGetFuturesSignalsQuery, type FuturesProfile, type SignalRowDto } fro
  * charges; they are not trades anyone placed.
  */
 const PAGE_SIZE = 25;
-const RESULT: Record<string, string> = {
+export const RESULT: Record<string, string> = {
   T1_HIT: "Target 1 hit", T2_HIT: "Target 2 hit", T3_HIT: "Target 3 hit", STOP_LOSS_HIT: "Stop-loss hit", TRAILING_STOP_HIT: "Trailing stop hit",
   TIMEOUT_PROFIT: "Time over, in profit", TIMEOUT_LOSS: "Time over, in loss", BREAKEVEN: "Closed near entry price", EXPIRED_UNTRIGGERED: "Entry price not reached",
   CONTRACT_EXPIRED: "Contract expired", INVALIDATED: "Cancelled before entry", AMBIGUOUS: "Unclear result", NO_DATA: "No price data",
