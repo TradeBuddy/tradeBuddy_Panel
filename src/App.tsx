@@ -63,6 +63,7 @@ import { AdminOptionsBacktestPage } from "./pages/AdminOptionsBacktestPage";
 import { getToken } from "./api/baseApi";
 import { isAdminPath, useIsAdmin } from "./features/auth/adminSession";
 import { ThemeProvider } from "./features/theme/ThemeProvider";
+import { CapitalPrompt } from "./components/CapitalPrompt";
 import { SetupCompletionPrompt } from "./components/SetupCompletionPrompt";
 import { LiveDataOfflinePrompt } from "./components/ContactAdminNotice";
 import { PrivacyPage, TermsPage } from "./pages/legal/LegalPages";
@@ -128,6 +129,8 @@ export default function App() {
             {/* Locked trades that need the user - shown on every page. */}
             {!isAdmin && <AttentionBar />}
             {!isAdmin && <SetupCompletionPrompt />}
+            {/* Accounts without a trading capital are asked to add their own. */}
+            {!isAdmin && <CapitalPrompt />}
             {!isAdmin && <LiveDataOfflinePrompt />}
             <div className="app-content-scroll">
               <RoleScope isAdmin={isAdmin}>

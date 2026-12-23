@@ -45,6 +45,7 @@ const markNotificationsRead = vi.fn(() => ({ unwrap: () => Promise.resolve({}) }
 const radarArgs = vi.fn();
 let evidence: unknown = undefined;
 let activeSignals: unknown = undefined;
+let pastSignals: unknown = undefined;
 
 vi.mock("../../src/api/futuresApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/api/futuresApi")>()),
@@ -65,7 +66,7 @@ vi.mock("../../src/api/futuresApi", async (importOriginal) => ({
     return radarByProfile?.[(args as { profile: string }).profile] ?? radar;
   },
   useGetFuturesEvidenceQuery: () => ({ data: evidence }),
-  useGetFuturesSignalsQuery: (args: { lifecycle?: string }) => ({ data: args.lifecycle === "ACTIVE" ? activeSignals : undefined }),
+  useGetFuturesSignalsQuery: (args: { lifecycle?: string }) => ({ data: args.lifecycle === "ACTIVE" ? activeSignals : (args as { ended?: string }).ended ? pastSignals : undefined }),
   useGetFuturesRolloverQuery: () => rollover,
   useGetFuturesPredictionsQuery: () => predictions,
   useGetPaperAccountQuery: () => paperAccount,
@@ -434,6 +435,42 @@ describe("Futures Radar page (laid out like the Options Market Scanner)", () => 
     expect(screen.getByText(/No futures signal right now - watching all 1 contracts, checked every 60s/)).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Positional" }));
     expect(radarArgs).toHaveBeenLastCalledWith({ profile: "POSITIONAL" });
+  });
+
+  it("a Ready setup too big for the account stays Ready, names the capital needed and never shows the today-only line", () => {
+    status = paperOn();
+    const classification = { direction: "SELL", status: "READY", reasonCodes: ["TODAY_IN_PROFIT"], reasons: [{ code: "TODAY_IN_PROFIT", message: "Today: up ₹500 per lot. Based on today's result only" }] } as never;
+    radar = { data: radarData([sbin({ classification, buyGate: { allowed: false, reasons: [{ code: "INSUFFICIENT_CAPITAL", message: "x" }], minimumCapital: 1_800_000 }, eligibility: { capital: null, permittedLots: 0, reasons: [] } as never })]), isLoading: false };
+    renderRadar();
+    const card = within(screen.getByRole("article", { name: "SBIN SELL" }));
+    expect(card.getByText("Ready")).toBeInTheDocument();
+    expect(card.getByText(/Add your trading capital in Preferences.*one lot needs about ₹18\.0 lakh/)).toBeInTheDocument();
+    expect(screen.queryByText(/Based on today/)).toBeNull();
+  });
+
+  it("shows the margin one lot needs and how many lots the capital covers; above the risk limit it says the loss", () => {
+    status = paperOn();
+    const e = { capital: 500_000, riskBudget: 5_000, riskPerLot: 12_850, riskLots: 0, marginPerLot: 150_000, marginLots: 1, permittedLots: 0, capitalForOneLot: 1_285_000, reasons: [] } as never;
+    radar = { data: radarData([sbin({ eligibility: e })]), isLoading: false };
+    renderRadar();
+    const card = within(screen.getByRole("article", { name: "SBIN SELL" }));
+    expect(card.getByText("Margin for 1 lot: about ₹1,50,000 - your capital covers 3 lots")).toBeInTheDocument();
+    expect(card.getByText("One lot can lose ₹12,850 (2.6% of your capital), above your risk limit. It fits from about ₹12.8 lakh.")).toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Lock SBIN SELL" })).toBeEnabled();
+  });
+
+  it("Past opportunities lists ended setups, winners and losers, for the chosen style", async () => {
+    status = { ...paperOn(), features: { ...paperOn().features, FUTURES_PREDICTION_ENABLED: true } };
+    radar = { data: radarData([sbin()]), isLoading: false };
+    const row = (o: object) => ({ id: "1", issuedAt: "2026-12-17T08:15:00Z", instrument: "LT", contract: "LT FUT", profile: "SWING", direction: "BUY", entryPrice: 100, entryMin: 99, entryMax: 101, stopLoss: 95, target1: 105, exitPrice: 110, exitAt: null, outcome: "T2_HIT", netPnl: 25000, lots: 1, ...o });
+    pastSignals = { total: 2, page: 1, pageSize: 25, items: [row({}), row({ id: "2", instrument: "TCS", outcome: "STOP_LOSS_HIT", netPnl: -16411 })], summary: { issued: 2, wins: 1, losses: 1, netPnl: 8589 } };
+    renderRadar();
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Past opportunities" }));
+    expect(screen.getByText("Target 2 hit")).toBeInTheDocument();
+    expect(screen.getByText("−₹16,411")).toBeInTheDocument();
+    expect(screen.getByText(/2 ended · 1 in profit · 1 in loss/)).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "SBIN SELL" })).toBeNull();
+    pastSignals = undefined;
   });
 
   it("while the radar is off, says it's coming soon with the way back to Options", () => {

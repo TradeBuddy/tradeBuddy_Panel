@@ -14,6 +14,7 @@ import {
   Sprout,
   Timer,
   TrendingUp,
+  Wallet,
   Waves,
   Zap,
   type LucideIcon,
@@ -34,6 +35,7 @@ import {
   settingsLoaded,
 } from "../../features/settings/localSettingsSlice";
 import { MARKETS, MAX_RISK_OPTIONS, NOTIFICATIONS, RISK_OPTIONS, STRATEGY_PREFERENCES_ENABLED } from "../../features/settings/preferenceOptions";
+import { CapitalField, capitalInWords, validCapital } from "../../features/settings/CapitalField";
 import { useAppTheme } from "../../features/theme/ThemeProvider";
 import { OnboardingShell } from "./OnboardingShell";
 import { StockPicker, type StockMode } from "./StockPicker";
@@ -65,6 +67,9 @@ const RISK_TONE: Record<RiskLevel, { light: string; dark: string; bar: string }>
 /** How many of the three bars a risk level fills - a quick visual of "how much risk". */
 const RISK_BARS: Record<RiskLevel, number> = { CONSERVATIVE: 1, MODERATE: 2, AGGRESSIVE: 3 };
 
+const STEPS = ["Style", "Risk", "Capital", ...(STRATEGY_PREFERENCES_ENABLED ? ["Strategies"] : []), "Markets", "Alerts"];
+const stepOf = (label: string) => STEPS.indexOf(label) + 1;
+
 export function SettingsOnboardingPage() {
   const { dark } = useAppTheme();
   const navigate = useNavigate();
@@ -74,6 +79,7 @@ export function SettingsOnboardingPage() {
   const { data: strategies, isLoading: loadingStrategies, isError: strategiesError } = useGetOnboardingStrategiesQuery(undefined, { skip: !STRATEGY_PREFERENCES_ENABLED });
   const [traderType, setTraderType] = useState<TraderType | null>(null);
   const [risk, setRisk] = useState<RiskLevel>("MODERATE");
+  const [capital, setCapital] = useState<number | null>(null);
   const [selected, setSelected] = useState<StrategyType[]>([]);
   const [minConfidence, setMinConfidence] = useState(70);
   const [update, updateState] = useUpdatePreferencesMutation();
@@ -113,6 +119,7 @@ export function SettingsOnboardingPage() {
     if (!saved) return;
     setTraderType(saved.traderType ?? null);
     setRisk(saved.riskLevel);
+    setCapital(saved.accountCapital ?? null);
     setSelected(STRATEGY_PREFERENCES_ENABLED ? saved.preferredStrategies : []);
     setMinConfidence(saved.minConfidence);
     const uiMaxRisk = saved.maxRisk === "CONSERVATIVE" ? "LOW" : saved.maxRisk === "AGGRESSIVE" ? "HIGH" : "MODERATE";
@@ -155,6 +162,7 @@ export function SettingsOnboardingPage() {
       await update({
         traderType,
         riskLevel: risk,
+        accountCapital: capital,
         preferredStrategies: STRATEGY_PREFERENCES_ENABLED ? selected : [],
         preferredMarkets: localSettings.preferredMarkets,
         minConfidence,
@@ -223,7 +231,8 @@ export function SettingsOnboardingPage() {
   }
 
   const saving = updateState.isLoading || completeState.isLoading || selectionSaving;
-  const stepCount = STRATEGY_PREFERENCES_ENABLED ? 5 : 4;
+  const stepCount = STEPS.length;
+  const badCapital = capital !== null && !validCapital(capital);
   const profile = TRADER_PROFILES.find((item) => item.value === traderType) ?? null;
   const riskTitle = RISK_OPTIONS.find((item) => item.value === risk)?.title ?? risk;
   const maxRiskTitle = MAX_RISK_OPTIONS.find((item) => item.value === localSettings.maxRisk)?.title ?? localSettings.maxRisk;
@@ -242,7 +251,7 @@ export function SettingsOnboardingPage() {
           <span className={`text-xs font-semibold ${muted}`}>{Math.round(activeStep / stepCount * 100)}%</span>
         </div>
         <div className={`h-1.5 overflow-hidden rounded-full ${dark ? "bg-[#252b38]" : "bg-slate-100"}`}><div className="h-full rounded-full bg-gradient-to-r from-[#2962ff] to-emerald-400 transition-all" style={{ width: `${activeStep / stepCount * 100}%` }} /></div>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{["Style", "Risk", ...(STRATEGY_PREFERENCES_ENABLED ? ["Strategies"] : []), "Markets", "Alerts"].map((label, index) => <button key={label} type="button" onClick={() => setActiveStep(index + 1)} className={`rounded-lg border px-2 py-2 text-[11px] font-bold transition ${activeStep === index + 1 ? "border-[#2962ff] bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" : dark ? "border-[#272c38] text-slate-400" : "border-slate-200 text-slate-500"}`}>{index + 1}. {label}</button>)}</div>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">{STEPS.map((label, index) => <button key={label} type="button" onClick={() => setActiveStep(index + 1)} className={`rounded-lg border px-2 py-2 text-[11px] font-bold transition ${activeStep === index + 1 ? "border-[#2962ff] bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" : dark ? "border-[#272c38] text-slate-400" : "border-slate-200 text-slate-500"}`}>{index + 1}. {label}</button>)}</div>
       </div>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-3.5">
@@ -324,9 +333,14 @@ export function SettingsOnboardingPage() {
             </div>
           </Section>
 
+          {/* 3. Trading capital */}
+          <Section n={stepOf("Capital")} icon={Wallet} title="How much money do you trade with?" hint="So we can tell you how many lots fit your account. You can skip this and add it later." dark={dark} activeStep={activeStep}>
+            <CapitalField value={capital} onChange={setCapital} dark={dark} />
+          </Section>
+
           {/* Optional preferred strategies (feature-flagged) */}
           {STRATEGY_PREFERENCES_ENABLED && (
-            <Section n={3} icon={Layers} title="Preferred strategies" hint="Select any option strategies that interest you." dark={dark} activeStep={activeStep}>
+            <Section n={stepOf("Strategies")} icon={Layers} title="Preferred strategies" hint="Select any option strategies that interest you." dark={dark} activeStep={activeStep}>
               {loadingStrategies ? (
                 <div className={`py-6 text-center text-xs ${muted}`}>Loading available strategies…</div>
               ) : strategiesError ? (
@@ -358,9 +372,9 @@ export function SettingsOnboardingPage() {
             </Section>
           )}
 
-          {/* 3. Markets & filters */}
+          {/* Markets & filters */}
           <Section
-            n={STRATEGY_PREFERENCES_ENABLED ? 4 : 3}
+            n={stepOf("Markets")}
             icon={Globe2}
             title="Markets & filters"
             hint="What the radar scans, and which setups it keeps out of your way."
@@ -471,9 +485,9 @@ export function SettingsOnboardingPage() {
             </div>
           </Section>
 
-          {/* 4. Alerts */}
+          {/* Alerts */}
           <Section
-            n={STRATEGY_PREFERENCES_ENABLED ? 5 : 4}
+            n={stepOf("Alerts")}
             icon={Bell}
             title="Alerts"
             hint="Choose which events raise an alert in your workspace."
@@ -521,6 +535,7 @@ export function SettingsOnboardingPage() {
               <dl className="m-0 mt-3 flex flex-col gap-2.5">
                 <SummaryRow label="Trading style" value={profile ? `${profile.title}` : "Not chosen yet"} pending={!profile} dark={dark} />
                 <SummaryRow label="Risk profile" value={riskTitle} dark={dark} />
+                <SummaryRow label="Capital" value={capital === null ? "Not added" : capitalInWords(capital)} pending={capital === null} dark={dark} />
                 <SummaryRow label="Markets" value={marketsLabel} dark={dark} />
                 <SummaryRow label="Model fit floor" value={`${minConfidence}%`} dark={dark} />
                 <SummaryRow label="Maximum risk" value={maxRiskTitle} dark={dark} />
@@ -541,7 +556,7 @@ export function SettingsOnboardingPage() {
               )}
               <button
                 type="button"
-                disabled={loadingStrategies || strategiesError || saving || (needsStockPick && activeStep === (STRATEGY_PREFERENCES_ENABLED ? 4 : 3))}
+                disabled={loadingStrategies || strategiesError || saving || badCapital || (needsStockPick && activeStep === stepOf("Markets"))}
                 onClick={() => activeStep < stepCount ? setActiveStep(activeStep + 1) : submit()}
                 className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-0 bg-[#2962ff] px-6 py-3 text-sm font-extrabold text-white shadow-[0_10px_24px_-8px_rgba(41,98,255,0.6)] transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
               >

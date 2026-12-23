@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Eye, Gauge, Hourglass, LayoutGrid, Lock, ShieldCheck, Table2, TrendingUp, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Eye, Gauge, History, Hourglass, LayoutGrid, Lock, ShieldCheck, Table2, TrendingUp, Zap } from "lucide-react";
 import {
   useGetFuturesRadarQuery,
   useGetFuturesStatusQuery,
@@ -9,6 +9,7 @@ import {
   type FuturesProfile,
 } from "../api/futuresApi";
 import { FuturesTradeDialog, type TradeTicketInput } from "../features/futures/FuturesTradeDialog";
+import { PastFutures } from "../features/futures/PastFutures";
 import { WatchStar } from "../components/WatchStar";
 import { useAppTheme } from "../features/theme/ThemeProvider";
 
@@ -67,7 +68,7 @@ const CLASS_RANK: Record<ClassificationStatus, number> = {
 export type UiStatus = "READY" | "WATCH" | "AVOID";
 const UI_TEXT: Record<UiStatus, string> = { READY: "Ready", WATCH: "Watch", AVOID: "Avoid" };
 const UI_HELP: Record<UiStatus, string> = {
-  READY: "Every live check passed. The reason on the card says what it is based on.",
+  READY: "Every live check passed.",
   WATCH: "Close to a trade, but something is still missing (shown underneath). Don't act yet.",
   AVOID: "A trade is possible, but it's a bad idea right now (reason underneath).",
 };
@@ -200,6 +201,27 @@ export function sizeReason(p: FuturesPredictionDto): string | null {
   return e.reasons.find((r) => !r.startsWith("Not actionable")) ?? "not a trade right now";
 }
 
+/** A Ready setup above this user's limits: what stops it, in rupees. Null when it fits, or isn't Ready. */
+export function readySizeNote(p: FuturesPredictionDto): string | null {
+  const e = p.eligibility;
+  if (uiStatus(p) !== "READY" || !e || (e.permittedLots ?? 0) > 0) return null;
+  const need = e.capitalForOneLot ?? p.buyGate?.minimumCapital;
+  if (!e.capital) return `Add your trading capital in Preferences to see your lots${need ? ` - one lot needs about ₹${formatLakh(need)}` : ""}.`;
+  if (e.marginLots === 0 || e.riskLots === 0) {
+    const loss = e.riskLots === 0 && e.riskPerLot ? `One lot can lose ₹${Math.round(e.riskPerLot).toLocaleString("en-IN")} (${((e.riskPerLot / e.capital) * 100).toFixed(1)}% of your capital), above your risk limit.` : "One lot needs more margin than your capital allows.";
+    return `${loss}${need ? ` It fits from about ₹${formatLakh(need)}.` : ""}`;
+  }
+  return `Not for you right now: ${sizeReason(p)}.`;
+}
+
+/** Like a broker's order screen: the margin one lot needs, and how many lots the capital covers. */
+export function marginLine(p: FuturesPredictionDto): string | null {
+  const e = p.eligibility;
+  if (!e?.marginPerLot) return null;
+  const covers = e.capital ? Math.floor(e.capital / e.marginPerLot) : null;
+  return `Margin for 1 lot: about ₹${e.marginPerLot.toLocaleString("en-IN")}${covers === null ? "" : covers < 1 ? " - more than your capital" : ` - your capital covers ${covers} lot${covers === 1 ? "" : "s"}`}`;
+}
+
 export const byBest = (a: FuturesPredictionDto, b: FuturesPredictionDto) =>
   a.rank && b.rank
     ? a.rank.group - b.rank.group || b.rank.score - a.rank.score
@@ -324,9 +346,9 @@ export function FuturesScannerCard({ p, rank, dark, paperOn, onLock, style }: { 
   const side = ticket?.side ?? (p.signal === "SELL" ? "SELL" : "BUY");
   const st = uiStatus(p) ?? "WATCH";
   const blockers = notReadyReasons(p);
-  // READY by today's result only (server VALIDATION_GATE=TODAY) is shown with the server's own reason, never as past-tested.
-  const todayOnly = st === "READY" ? p.classification?.reasons.find((r) => r.code === "TODAY_IN_PROFIT")?.message ?? null : null;
-  const why = st === "READY" && !todayOnly ? "Every live check passed." : null;
+  const why = st === "READY" ? "Every live check passed." : null;
+  const size = readySizeNote(p);
+  const margin = marginLine(p);
   const money = p.scenarioPerLot;
   const t1 = p.targets[0]?.level ?? null;
   const bull = side === "BUY";
@@ -391,7 +413,8 @@ export function FuturesScannerCard({ p, rank, dark, paperOn, onLock, style }: { 
             </span>
           </div>
           {why && <p className={`m-0 text-xs leading-relaxed ${dark ? "text-slate-300" : "text-slate-700"}`}>{why}</p>}
-          {todayOnly && <p className={`m-0 rounded-md px-2 py-1.5 text-xs font-semibold leading-relaxed ${dark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-800"}`}>{todayOnly}</p>}
+          {margin && <p className={`m-0 text-xs font-semibold tabular-nums ${dark ? "text-slate-300" : "text-slate-700"}`}>{margin}</p>}
+          {size && <p className={`m-0 rounded-md px-2 py-1.5 text-xs font-semibold leading-relaxed ${dark ? "bg-amber-500/10 text-amber-200" : "bg-amber-50 text-amber-900"}`}>{size}</p>}
           {blockers.length > 0 && (
             <div aria-label="Why not Ready" className={`text-xs ${dark ? "text-slate-300" : "text-slate-700"}`}>
               <span className={`font-bold ${dark ? "text-amber-300" : "text-amber-800"}`}>Not Ready because:</span>
@@ -537,7 +560,7 @@ function FuturesTableRow({ p, rank, dark, paperOn, onLock }: { p: FuturesPredict
           {UI_TEXT[st]}
         </span>
       </td>
-      <td className={`${cell} max-w-[260px] text-[0.7rem] ${dark ? "text-slate-300" : "text-slate-600"}`}>{notReadyReasons(p).join(" · ") || "—"}</td>
+      <td className={`${cell} max-w-[260px] text-[0.7rem] ${dark ? "text-slate-300" : "text-slate-600"}`}>{notReadyReasons(p).join(" · ") || readySizeNote(p) || "—"}</td>
       <td className={`${cell} text-right tabular-nums`}>{call && p.entryRange.minimum !== null ? `${inr(p.entryRange.minimum, 0)}–${inr(p.entryRange.maximum, 0)}` : "—"}</td>
       <td className={`${cell} text-right tabular-nums text-rose-600 dark:text-rose-400`}>{call ? inr(p.stopLoss, 0) : "—"}</td>
       <td className={`${cell} text-right tabular-nums text-emerald-600 dark:text-emerald-400`}>{call ? inr(p.targets[0]?.level ?? null, 0) : "—"}</td>
@@ -573,6 +596,7 @@ export function FuturesRadarPage() {
   const radarOn = !!status?.features.FUTURES_RADAR_ENABLED;
   const { data, error, isLoading } = useGetFuturesRadarQuery({ profile }, { skip: !radarOn, pollingInterval: 30_000, skipPollingIfUnfocused: true });
   const [ticket, setTicket] = useState<TradeTicketInput | null>(null);
+  const [view, setView] = useState<"CURRENT" | "PAST">("CURRENT");
   const [displayMode, setDisplayMode] = useState<"cards" | "table">(() => (readPref(DISPLAY_KEY) === "table" ? "table" : "cards"));
   const shown = useMemo(() => {
     const order: Record<UiStatus, number> = { READY: 0, WATCH: 1, AVOID: 2 };
@@ -592,6 +616,8 @@ export function FuturesRadarPage() {
   if (!status?.enabled || !radarOn) return <FuturesRadarOff moduleOn={!!status?.enabled} dark={dark} />;
 
   const paperOn = !!status.features.FUTURES_PAPER_TRADING_ENABLED;
+  const pastOn = !!status.features.FUTURES_PREDICTION_ENABLED;
+  const past = pastOn && view === "PAST";
   const code = (error as { code?: string } | undefined)?.code;
   const soft = dark ? "text-slate-400" : "text-slate-600";
   const scanned = data?.status.overview?.contractsScanned ?? data?.items.length ?? 0;
@@ -627,9 +653,9 @@ export function FuturesRadarPage() {
           </div>
         )}
 
-        {data && !error && <WhyNotReady key={profile} items={shown} ready={ready} dark={dark} />}
+        {data && !error && !past && <WhyNotReady key={profile} items={shown} ready={ready} dark={dark} />}
 
-        {/* The scanner's toolbar: trading style tabs. */}
+        {/* The scanner's toolbar: trading style tabs, and current / past. */}
         <div className={`flex flex-wrap items-center justify-between gap-3 rounded-[16px] border px-3.5 py-2.5 ${dark ? "border-[#272c38]/90 bg-[#171b24] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.8)]" : "border-slate-300/80 bg-white shadow-sm"}`}>
           <div role="tablist" aria-label="Trading style" className={`inline-flex items-center gap-1 rounded-xl border p-1 ${dark ? "border-[#272c38] bg-[#12151c]" : "border-slate-300/75 bg-slate-100"}`}>
             {PROFILES.map((p) => (
@@ -638,9 +664,19 @@ export function FuturesRadarPage() {
               </button>
             ))}
           </div>
+          {pastOn && (
+            <div role="tablist" aria-label="Current or past" className={`inline-flex items-center gap-1 rounded-xl border p-1 ${dark ? "border-[#272c38] bg-[#12151c]" : "border-slate-300/75 bg-slate-100"}`}>
+              <button type="button" role="tab" aria-selected={!past} onClick={() => setView("CURRENT")} className={tab(!past)}>
+                <Zap size={13} aria-hidden /> Current
+              </button>
+              <button type="button" role="tab" aria-selected={past} onClick={() => setView("PAST")} className={tab(past)}>
+                <History size={13} aria-hidden /> Past opportunities
+              </button>
+            </div>
+          )}
         </div>
 
-        <section className={`overflow-visible rounded-[20px] border ${dark ? "border-[#272c38]/90 bg-[#171b24] shadow-[0_20px_48px_-20px_rgba(0,0,0,0.85)]" : "border-slate-300/80 bg-white shadow-[0_1px_2px_rgba(9,14,26,0.04),0_12px_28px_-14px_rgba(15,23,42,0.1)]"}`}>
+        {past ? <PastFutures key={profile} profile={profile} dark={dark} /> : <section className={`overflow-visible rounded-[20px] border ${dark ? "border-[#272c38]/90 bg-[#171b24] shadow-[0_20px_48px_-20px_rgba(0,0,0,0.85)]" : "border-slate-300/80 bg-white shadow-[0_1px_2px_rgba(9,14,26,0.04),0_12px_28px_-14px_rgba(15,23,42,0.1)]"}`}>
           {/* The scanner's results header: title, Cards | Table, how many shown. */}
           <div className={`flex flex-wrap items-center justify-between gap-3 rounded-t-[19px] border-0 border-b border-solid px-4 py-3 ${dark ? "border-[#272c38] bg-[#141820]" : "border-slate-200 bg-transparent"}`}>
             <div className="flex items-center gap-3">
@@ -691,7 +727,7 @@ export function FuturesRadarPage() {
                         <th className="px-2.5 py-2.5">Contract</th>
                         <th className="px-2.5 py-2.5">Call</th>
                         <th className="px-2.5 py-2.5">Status</th>
-                        <th className="px-2.5 py-2.5">Why not Ready</th>
+                        <th className="px-2.5 py-2.5">Note</th>
                         <th className="px-2.5 py-2.5 text-right">Entry</th>
                         <th className="px-2.5 py-2.5 text-right">Stop-loss</th>
                         <th className="px-2.5 py-2.5 text-right">Target</th>
@@ -731,7 +767,7 @@ export function FuturesRadarPage() {
               </>
             )}
           </div>
-        </section>
+        </section>}
 
         {ticket && <FuturesTradeDialog ticket={ticket} onClose={() => setTicket(null)} />}
         <p className={`m-0 text-[0.7rem] ${soft}`}>Futures can lose more than the stop in a gap. Paper trading uses virtual money. Not investment advice.</p>

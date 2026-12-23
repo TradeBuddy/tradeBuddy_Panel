@@ -551,10 +551,6 @@ function ReadySetupCard({ o, dark, otherOnStock, best = false, alternatives = 0 
         ))}
       </div>
 
-      {o.todayNote && (
-        <p className={`m-0 mt-2.5 rounded-md px-2 py-1.5 text-[0.72rem] font-semibold ${dark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-800"}`}>{o.todayNote}</p>
-      )}
-
       {edge && (
         <div className={`mt-2.5 rounded-lg border px-2.5 py-2 ${dark ? "border-emerald-500/30 bg-emerald-500/10" : "border-emerald-200 bg-emerald-50"}`}>
           <span className={`block text-[0.62rem] font-bold uppercase tracking-wide ${dark ? "text-emerald-300" : "text-emerald-800"}`}>

@@ -46,7 +46,7 @@ export function FuturesAutoPilot() {
       )}
       {on && data && (
         <p className="m-0 mt-2 text-2xs text-ink-faint">
-          Size: up to {data.riskPerTradePct}% of your capital at risk per trade, the same as the radar card shows. No trade if one lot doesn&apos;t fit. It only buys while the price is inside the signal&apos;s entry zone, and each signal is tried once.
+          Size: up to {data.riskPerTradePct}% of your capital at risk per trade - kept lower than your own setting because it trades without asking you. No trade if one lot doesn&apos;t fit. It only buys while the price is inside the signal&apos;s entry zone, and each signal is tried once.
           The radar only issues a signal when a strategy has passed its backtest, so some days it places nothing.
         </p>
       )}

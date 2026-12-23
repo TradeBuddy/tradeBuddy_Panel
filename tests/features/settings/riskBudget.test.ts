@@ -6,7 +6,7 @@ const caps = { CONSERVATIVE: 10_000, MODERATE: 25_000, AGGRESSIVE: 50_000 };
 /** Preferences shows the same per-trade budget the server sizes trades with (radarOutput): never 0.25% for Options. */
 describe("per-trade risk budget", () => {
   it("Options: the user's % of capital - ₹5L at the default 1% is ₹5,000 (not the 0.25% the page used to show)", () => {
-    expect(riskBudgets(500_000, 1, "MODERATE", caps)).toMatchObject({ options: 5_000, cappedByLevel: false, futures: 1_250 });
+    expect(riskBudgets(500_000, 1, "MODERATE", caps)).toMatchObject({ options: 5_000, cappedByLevel: false, futures: 5_000 });
   });
 
   it("never above the cap for the risk level, and says so", () => {

@@ -1,4 +1,4 @@
-import { FUTURES_RISK_PER_TRADE_PCT, riskBudgets, validRiskPercent } from "../features/settings/riskBudget";
+import { riskBudgets, validRiskPercent } from "../features/settings/riskBudget";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import {
   Activity,
@@ -918,7 +918,7 @@ export function PreferencesPage() {
                     <div>
                       <span className="block text-[10px] font-bold uppercase tracking-wider opacity-70">Futures Radar · per trade</span>
                       <strong className="text-sm font-extrabold tabular-nums">{budgets.futures !== null ? `₹${budgets.futures.toLocaleString("en-IN")}` : "—"}</strong>
-                      <span className="block opacity-80">{budgets.futures !== null ? `Fixed ${FUTURES_RISK_PER_TRADE_PCT}% of capital` : "Set your capital to size futures trades"}</span>
+                      <span className="block opacity-80">{budgets.futures !== null ? `${parsedRiskPercent}% of your capital` : "Set your capital to size futures trades"}</span>
                     </div>
                   </div>
                 </SectionCard>

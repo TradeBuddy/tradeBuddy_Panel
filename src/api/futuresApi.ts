@@ -215,7 +215,9 @@ export interface FuturesPredictionDto {
   } | null;
   profitability?: { referenceEntry: number; worstEntry: number; targets: Array<{ target: number; level: number; grossProfit: number; charges: number; netProfit: number; netRewardRisk: number }>; grossLossAtStop: number; chargesAtStop: number; netLossAtStop: number; netLossAtStopWorstEntry: number; riskPerUnit: number; riskPerLot: number; slippageEstimate: number; slippageBps: number; note: string } | null;
   rank?: { group: number; score: number; factors: string[] };
-  eligibility?: { status: "ELIGIBLE" | "BLOCKED" | "NOT_ASSESSED"; reasons: string[]; capital: number | null; riskBudget: number | null; riskPerLot: number | null; riskLots: number | null; marginPerLot: number | null; marginIsEstimate: boolean; marginLots: number | null; permittedLots: number | null; notionalPerLot: number | null; openPositions: number | null; maxOpenPositions: number | null };
+  /** What this user can take: minimumCapital is the capital at which one lot fits their risk per trade. */
+  buyGate?: { allowed: boolean; reasons: Array<{ code: string; message: string }>; minimumCapital: number | null } | null;
+  eligibility?: { capitalForOneLot?: number | null; status: "ELIGIBLE" | "BLOCKED" | "NOT_ASSESSED"; reasons: string[]; capital: number | null; riskBudget: number | null; riskPerLot: number | null; riskLots: number | null; marginPerLot: number | null; marginIsEstimate: boolean; marginLots: number | null; permittedLots: number | null; notionalPerLot: number | null; openPositions: number | null; maxOpenPositions: number | null };
   timeframes?: Array<{ role: "entry" | "confirmation" | "primary"; timeframe: string; direction: 1 | -1 | 0; strength: number | null; adx: number | null }>;
   riskLevel?: { level: "LOW" | "MODERATE" | "HIGH"; reasons: string[] };
   intel?: { stopDistancePct: number | null; atrPct: number | null; spreadPct: number | null; basis: number | null; fairValueDeviationPct: number | null; futuresChangePct: number | null; oiChangePct: number | null; relativeVolume: number | null };
@@ -517,6 +519,8 @@ export interface BacktestRunSummaryDto {
 export interface SignalFiltersDto {
   from?: string; to?: string; q?: string; profile?: string; strategy?: string; direction?: string; regime?: string; entryStatus?: string;
   outcome?: string; lifecycle?: string; highestTarget?: number; minConfidence?: number; maxConfidence?: number; minNetR?: number; maxNetR?: number; dataQuality?: "OK" | "ISSUE";
+  /** Only signals whose result is final. */
+  ended?: "true";
 }
 export interface SignalRowDto {
   id: string; issuedAt: string; instrument: string; contract: string; instrumentKey: string; expiry: string; contractMonth: string | null; profile: string; direction: "BUY" | "SELL";
