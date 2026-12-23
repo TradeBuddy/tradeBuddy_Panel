@@ -244,6 +244,7 @@ export interface FuturesPredictionDto {
   backtest?: BacktestEvidenceDto | null;
   /** Spec §9 classification: direction and status separately, with reason codes. Absent on older servers. */
   classification?: ClassificationDto;
+  aiReview?: import("./types").AiReviewDto;
 }
 
 export interface ScoreBreakdownDto { total: number; maxAchievable: number; score?: number; factors: Array<{ factor: string; score: number | null; weight: number; contribution: number; detail: string }> }

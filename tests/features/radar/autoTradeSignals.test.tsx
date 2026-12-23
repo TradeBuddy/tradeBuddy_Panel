@@ -49,6 +49,10 @@ vi.mock("../../../src/api/radarApi", () => ({
       guide: { minCapital: 40000, worstFall: 27201, longestLosingRun: 12, worstSingleLoss: 5250, winShare: "about half" },
       record: { since: "2026-12-03", all: rec, last30Days: rec, today: rec, calls: { trades: 2, winPct: 50, net: 1800, profitFactor: 2 }, puts: { trades: 2, winPct: 50, net: 600, profitFactor: 1.4 },
         bySignal: {}, byVerdict: { STRONG: rec, OK: none, WEAK: none }, research, losingStreak: state.streak },
+      todayReady: [
+        { id: "r1", kind: "FUTURE", symbol: "INDIGO", label: "Intraday SELL", contract: "INDIGO DEC FUT", lotSize: 150, shownAt: iso(-30), ready: true, pnl: 1200, target: 4900, stop: 5050, link: "/futures/radar/INTRADAY/INDIGO" },
+        { id: "r2", kind: "OPTION", symbol: "RELIANCE", label: "Buy Put", contract: "BUY 1500 PE", lotSize: 500, shownAt: iso(-90), ready: false, pnl: null, target: null, stop: null, link: "/opportunity/RELIANCE/LONG_PUT" },
+      ],
       todaySignals: [
         { id: "a", symbol: "NIFTY", experiment: "MIDDAY_MOMENTUM", optionType: "PE", contract: "NIFTY 08 DEC 25850 PE", lotSize: 65, shownAt: iso(-20), entryPremium: 120.4, targetPremium: 180.6, stopPremium: 104.1, indexStop: 25894.5,
           verdict: "STRONG", status: "OPEN", price: state.dip === "big" ? 106 : state.dip ? 118.5 : 121.2, priceAt: null, pnl: state.dip === "big" ? -1300 : state.dip ? -160 : 20, action: "HOLD", exitReason: null, exitAt: null, buyUntil: state.rowStillOk ? iso(5) : iso(-5), canStillBuy: state.rowStillOk, maxBuyPrice: 124.01 },
@@ -115,6 +119,19 @@ describe("What to buy now - status line, most urgent first", () => {
     expect(screen.getByText("KEEP HOLDING")).toBeTruthy();
     expect(screen.getByText(/Too late to buy this one now - this is only for people who already bought it\./)).toBeTruthy();
     expect(screen.getAllByText("per lot").length).toBeGreaterThan(0);
+  });
+});
+
+describe("Already bought today's signal?", () => {
+  it("lists stocks too - options and futures - with what they do now and a link to the plan", () => {
+    view();
+    expect(screen.getByText(/INDIGO · Intraday SELL/)).toBeTruthy();
+    expect(screen.getByText("READY NOW")).toBeTruthy();
+    expect(screen.getByText(/Target ₹4,900/)).toBeTruthy();
+    expect(screen.getByText(/RELIANCE · Buy Put/)).toBeTruthy();
+    expect(screen.getByText("Price not updating")).toBeTruthy();
+    expect(screen.getByText(/Not Ready any more - don't buy it now/)).toBeTruthy();
+    expect(screen.getAllByText("See the plan →").map((a) => a.getAttribute("href"))).toEqual(["/futures/radar/INTRADAY/INDIGO", "/opportunity/RELIANCE/LONG_PUT"]);
   });
 });
 

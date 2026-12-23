@@ -1,4 +1,5 @@
 import { WatchStar } from "../components/WatchStar";
+import { AiReviewNote } from "../components/AiReviewNote";
 import { AutoTradeSignals } from "../features/radar/AutoTradeSignals";
 import { BuyButton } from "../components/BuyButton";
 import { InfoTip } from "../components/InfoTip";
@@ -1149,6 +1150,7 @@ function SetupCard({
           >
             {opp.heldBack?.[0] ? opp.heldBack[0] : why}
           </p>
+          {!opp.heldBack?.[0]?.startsWith("AI check") && <AiReviewNote review={opp.aiReview} />}
 
           {/* Clean 2-Metric Risk vs Potential Reward Bar */}
           <div className="grid grid-cols-2 gap-2 text-xs">

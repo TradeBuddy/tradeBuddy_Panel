@@ -20,6 +20,7 @@ import {
   Moon,
   Radar,
   Settings2,
+  Sparkles,
   SlidersHorizontal,
   Star,
   Sun,
@@ -152,6 +153,7 @@ const ADMIN_NAV_ITEMS = [
   { to: "/backtesting", label: "Performance", icon: FlaskConical, end: false },
   { to: "/admin/options-backtest", label: "Options backtest", icon: FlaskConical, end: false },
   { to: "/admin/config", label: "Admin config", icon: Settings2, end: false },
+  { to: "/admin/ai", label: "AI settings", icon: Sparkles, end: false },
   { to: "/admin/subscriptions", label: "Subscriptions", icon: CreditCard, end: false },
   { to: "/admin/futures", label: "Futures controls", icon: ChartCandlestick, end: false },
 ];

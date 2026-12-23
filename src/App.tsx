@@ -32,6 +32,7 @@ import { GuidePage } from "./pages/GuidePage";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { FuturesAlertWatcher } from "./features/futures/FuturesAlerts";
 import { AttentionBar } from "./components/AttentionBar";
+import { AdminAiPage } from "./pages/AdminAiPage";
 import { AdminConfigPage } from "./pages/AdminConfigPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AdminSignalsPage } from "./pages/AdminSignalsPage";
@@ -165,6 +166,7 @@ export default function App() {
               <Route path="/settings" element={<Navigate to="/preferences" replace />} />
               <Route path="/admin" element={<ProtectedRoute><AdminDashboardPage /></ProtectedRoute>} />
               <Route path="/backtesting" element={<ProtectedRoute><BacktestingPage /></ProtectedRoute>} />
+              <Route path="/admin/ai" element={<ProtectedRoute><AdminAiPage /></ProtectedRoute>} />
               <Route path="/admin/config" element={<ProtectedRoute><AdminConfigPage /></ProtectedRoute>} />
               <Route path="/admin/users" element={<ProtectedRoute><AdminUsersPage /></ProtectedRoute>} />
               <Route path="/admin/signals" element={<ProtectedRoute><AdminSignalsPage /></ProtectedRoute>} />

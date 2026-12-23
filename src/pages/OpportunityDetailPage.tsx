@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AiReviewNote } from "../components/AiReviewNote";
 import { AlertTriangle, ArrowLeft, BrainCircuit, CalendarClock, CheckCircle2, Clock3, Compass, Gauge, Newspaper, PauseCircle, Radio, ShieldAlert, Sparkles, TrendingDown, TrendingUp, XCircle } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -466,6 +467,7 @@ export function OpportunityDetailPage() {
           </Card>
 
           <Card id="opportunity-ai" eyebrow="QuantPilot.AI" title="AI Explanation" icon={<BrainCircuit size={18} className="text-primary" />}>
+            <AiReviewNote review={item.aiReview} />
             <OpportunityAssistant symbol={data.underlyingSymbol} strategy={item.strategy} reason={item.reason} />
             <div className="flex flex-col gap-1.5 mt-3">
               <span className="text-2xs font-semibold text-ink">{label(data.regime.sentiment)} directional structure</span>

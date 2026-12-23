@@ -107,6 +107,15 @@ export interface RadarPastSignalDto {
 }
 export interface RadarDataStatusDto { ok: boolean; staleSymbols: string[]; message: string | null }
 export interface RadarMoneyGuideDto { minCapital: number; worstFall: number; longestLosingRun: number; worstSingleLoss: number; winShare: string }
+/** A setup (index or stock, options or futures) that turned Ready today. */
+export interface TodayReadyDto {
+  id: string; kind: "OPTION" | "FUTURE"; symbol: string; label: string; contract: string; lotSize: number; shownAt: string;
+  /** Still Ready now. */
+  ready: boolean;
+  /** 1 lot taken when it was shown and closed now, after charges. Null = price not available. */
+  pnl: number | null;
+  target: number | null; stop: number | null; link: string | null;
+}
 export interface AutoSignalsDto {
   asOf: string;
   minutesIst: string;
@@ -123,6 +132,8 @@ export interface AutoSignalsDto {
   pastSignals: RadarPastSignalDto[];
   signals: AutoSignalDto[];
   todaySignals: RadarTodaySignalDto[];
+  /** Newest first; absent on older servers. */
+  todayReady?: TodayReadyDto[];
   record: RadarSignalRecordDto;
 }
 import type { MultiTimeframeDto, PastCategory, RadarAlertDto, RadarSelectionDto, RadarSummaryDto, RadarUniverseItemDto, SignalHistoryDto, SignalOutcome, SignalState, TimeframeProfileDto } from "./types";

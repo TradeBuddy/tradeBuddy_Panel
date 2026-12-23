@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { AiReviewNote } from "../components/AiReviewNote";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Eye, Gauge, History, Hourglass, LayoutGrid, Lock, ShieldCheck, Table2, TrendingUp, Zap } from "lucide-react";
 import {
@@ -111,10 +112,12 @@ const REASON_TEXT: Record<string, string> = {
   VIX_RISING: "Market fear (India VIX) rising fast",
   STRATEGY_NOT_PERMITTED: "This strategy is research only - not allowed to recommend",
   DATA_UNAVAILABLE: "Prices or history missing",
+  AI_SAYS_WAIT: "AI check found a reason to wait",
+  AI_SAYS_AVOID: "AI check found a reason to avoid it",
 };
 
 /** Reasons that explain a row best, shown ahead of the first code. */
-const FIRST_REASON = ["PROFILE_PAUSED", "AGAINST_MARKET_TREND", "EVENT_IN_HOLDING_WINDOW", "VIX_RISING"];
+const FIRST_REASON = ["AI_SAYS_AVOID", "AI_SAYS_WAIT", "PROFILE_PAUSED", "AGAINST_MARKET_TREND", "EVENT_IN_HOLDING_WINDOW", "VIX_RISING"];
 const SKIP_REASON = new Set(["VALIDATED", "ALL_CHECKS_PASSED", "MARGIN_NOT_CHECKED", "EXPIRY_UNKNOWN", "RESEARCH_REPLAY_ONLY"]);
 
 /** The first meaningful reason, in plain words (null when there's nothing to explain). */
@@ -415,6 +418,7 @@ export function FuturesScannerCard({ p, rank, dark, paperOn, onLock, style }: { 
           {why && <p className={`m-0 text-xs leading-relaxed ${dark ? "text-slate-300" : "text-slate-700"}`}>{why}</p>}
           {margin && <p className={`m-0 text-xs font-semibold tabular-nums ${dark ? "text-slate-300" : "text-slate-700"}`}>{margin}</p>}
           {size && <p className={`m-0 rounded-md px-2 py-1.5 text-xs font-semibold leading-relaxed ${dark ? "bg-amber-500/10 text-amber-200" : "bg-amber-50 text-amber-900"}`}>{size}</p>}
+          <AiReviewNote review={p.aiReview} />
           {blockers.length > 0 && (
             <div aria-label="Why not Ready" className={`text-xs ${dark ? "text-slate-300" : "text-slate-700"}`}>
               <span className={`font-bold ${dark ? "text-amber-300" : "text-amber-800"}`}>Not Ready because:</span>

@@ -339,6 +339,15 @@ export interface PayoffDto {
   riskWarning?: string;
 }
 export interface ScoreBreakdownDto { regimeClarity: number; liquidity: number; ivPositioning: number; vixAdjustment: number; expirySweetSpot: number; riskRewardScore: number; eventRiskPenalty: number; riskLevelAdjustment: number }
+/** The AI's second opinion on a setup (server aiSignalReview.service.ts). READY = no objection. */
+export interface AiReviewDto {
+  verdict: "READY" | "WATCH" | "AVOID";
+  reason: string;
+  reviewedAt: string;
+  /** It may lower the setup's status; otherwise it is only shown. */
+  applied: boolean;
+}
+
 export interface ScoredOpportunityDto {
   strategy: StrategyType;
   legs: StrategyLegDto[];
@@ -369,6 +378,7 @@ export interface ScoredOpportunityDto {
   invalidationLevels?: { below: number | null; above: number | null };
   invalidationConditions?: string[];
   heldBack?: string[];
+  aiReview?: AiReviewDto;
   /** Personalized: this setup over your holding period. */
   holdingOutlook?: HoldingOutlookDto | null;
 }
@@ -691,6 +701,7 @@ export interface RankedOpportunityDto {
   prediction?: Pick<PredictionDto, "direction" | "probabilityUp" | "directionConfidence" | "expectedRange" | "summary" | "validUntil"> | null;
   decay?: { travelledFraction: number; spotAtVersion: number; expectedMoveAtVersion: number | null } | null;
   heldBack?: string[];
+  aiReview?: AiReviewDto;
   /** Fits this trade type's tested rule (server strategyPlaybook.ts): label, when to exit, and the past-test detail. */
   bestFit?: { id: string; label: string; exit: string; detail: string } | null;
   decision?: RadarDecision;

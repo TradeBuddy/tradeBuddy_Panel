@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
-import { useGetAutoSignalsQuery, useGetRadarTopOpportunitiesQuery, type AutoRecordDto, type AutoSignalDto, type AutoSignalsDto, type RadarPastSignalDto, type RadarSignalRecordDto, type RadarTodaySignalDto } from "../../api/radarApi";
+import { useGetAutoSignalsQuery, useGetRadarTopOpportunitiesQuery, type AutoRecordDto, type AutoSignalDto, type AutoSignalsDto, type RadarPastSignalDto, type RadarSignalRecordDto, type RadarTodaySignalDto, type TodayReadyDto } from "../../api/radarApi";
 import type { RadarSummaryDto, RankedOpportunityDto } from "../../api/types";
 import { WatchStar } from "../../components/WatchStar";
 import { OiChainButton } from "../../components/OiChainButton";
@@ -341,17 +341,44 @@ function TodayRow({ t, r, dark }: { t: T; r: RadarTodaySignalDto; dark: boolean 
   );
 }
 
-function TodayList({ t, rows, dark, liveKeys }: { t: T; rows: RadarTodaySignalDto[]; dark: boolean; liveKeys?: Set<string> }) {
+/** One setup that was Ready today - stocks and indices, options and futures. */
+function ReadyRow({ r, dark }: { r: TodayReadyDto; dark: boolean }) {
+  const soft = dark ? "text-slate-400" : "text-slate-500";
+  return (
+    <div className={`rounded-xl border px-3 py-2.5 text-xs ${dark ? "border-[#272c38] bg-[#171b24]" : "border-slate-200 bg-white"}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={`flex flex-wrap items-center gap-1.5 text-sm font-bold ${dark ? "text-slate-100" : "text-slate-900"}`}>
+          <span className={`rounded px-1.5 py-0.5 text-[0.62rem] font-extrabold text-white ${r.ready ? "bg-emerald-600" : "bg-slate-500"}`}>{r.ready ? "READY NOW" : "EARLIER TODAY"}</span>
+          {r.symbol} · {r.label}
+          <span className={`text-xs font-normal ${soft}`}>· {r.kind === "FUTURE" ? "Futures" : "Options"}</span>
+        </span>
+        {r.pnl === null ? <span className={soft}>Price not updating</span> : (
+          <span className={`text-sm font-extrabold tabular-nums ${r.pnl >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+            {signed(r.pnl)} <span className={`text-[0.65rem] font-semibold ${soft}`}>per lot</span>
+          </span>
+        )}
+      </div>
+      <p className={`m-0 mt-1 ${dark ? "text-slate-300" : "text-slate-700"}`}>{r.contract} · shown at {timeIst(r.shownAt)}{r.target !== null && ` · Target ${px(r.target)}`}{r.stop !== null && ` · Stop-loss ${px(r.stop)}`}</p>
+      <p className={`m-0 mt-1 ${soft}`}>
+        {r.ready ? "Still Ready." : "Not Ready any more - don't buy it now. This is only for people who already bought it."}
+        {r.link && <> <Link to={r.link} className="font-bold text-blue-600 no-underline dark:text-blue-400">See the plan →</Link></>}
+      </p>
+    </div>
+  );
+}
+
+function TodayList({ t, rows, ready, dark, liveKeys }: { t: T; rows: RadarTodaySignalDto[]; ready: TodayReadyDto[]; dark: boolean; liveKeys?: Set<string> }) {
   const visible = rows.filter((r) => !(r.status === "OPEN" && r.canStillBuy && liveKeys?.has(`${r.symbol}|${r.experiment}|${r.optionType}`)));
-  if (!visible.length) return null;
+  if (!visible.length && !ready.length) return null;
   const soft = dark ? "text-slate-400" : "text-slate-500";
   // Rows are for people who already bought - the heading says so, so a "Keep holding" never reads as an instruction to buy.
-  const anyOpen = visible.some((r) => r.status === "OPEN");
+  const anyOpen = ready.length > 0 || visible.some((r) => r.status === "OPEN");
   return (
     <div className="mt-4">
       <p className={`m-0 text-xs font-extrabold uppercase tracking-wide ${soft}`}>{anyOpen ? t.todayTitleOpen : t.todayTitleDone}</p>
       <div className="mt-1.5 grid gap-2">
         {visible.map((r) => <TodayRow key={r.id} t={t} r={r} dark={dark} />)}
+        {ready.map((r) => <ReadyRow key={r.id} r={r} dark={dark} />)}
       </div>
     </div>
   );
@@ -858,7 +885,7 @@ export function AutoTradeSignals({ dark, scannerSummary }: { dark: boolean; scan
           <ReadyScannerSetups dark={dark} scannerSummary={scannerSummary} />
           <ReadyFutures dark={dark} />
           {/* 4. Only for people who already bought today */}
-          <TodayList t={t} rows={rows} dark={dark} liveKeys={new Set(strongOnes.map((s) => `${s.symbol}|${s.experiment}|${s.action === "BUY_CALL" ? "CE" : "PE"}`))} />
+          <TodayList t={t} rows={rows} ready={data.todayReady ?? []} dark={dark} liveKeys={new Set(strongOnes.map((s) => `${s.symbol}|${s.experiment}|${s.action === "BUY_CALL" ? "CE" : "PE"}`))} />
           {data.record && data.record.all.trades > 0 && (
             <div className={`mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border px-3 py-2 text-xs ${dark ? "border-[#272c38] bg-[#171b24] text-slate-300" : "border-slate-200 bg-white text-slate-700"}`}>
               <span className="font-bold">Live Track Record:</span>

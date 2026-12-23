@@ -1,4 +1,5 @@
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { AiReviewNote } from "../components/AiReviewNote";
 import {
   ArrowLeft,
   Ban,
@@ -298,6 +299,8 @@ export function FuturesRadarDetailPage() {
               </ul>
             </section>
           )}
+
+          {p.aiReview && <section className="card p-4"><AiReviewNote review={p.aiReview} /></section>}
 
           {p.intelligence && (
             <section className="card p-4" aria-label="Evidence by category">
