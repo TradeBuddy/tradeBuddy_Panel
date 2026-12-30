@@ -113,11 +113,12 @@ const REASON_TEXT: Record<string, string> = {
   STRATEGY_NOT_PERMITTED: "This strategy is research only - not allowed to recommend",
   DATA_UNAVAILABLE: "Prices or history missing",
   AI_SAYS_WAIT: "AI check found a reason to wait",
+  WORLD_NEWS: "Big world news just broke - waiting for prices to settle",
   AI_SAYS_AVOID: "AI check found a reason to avoid it",
 };
 
 /** Reasons that explain a row best, shown ahead of the first code. */
-const FIRST_REASON = ["AI_SAYS_AVOID", "AI_SAYS_WAIT", "PROFILE_PAUSED", "AGAINST_MARKET_TREND", "EVENT_IN_HOLDING_WINDOW", "VIX_RISING"];
+const FIRST_REASON = ["WORLD_NEWS", "AI_SAYS_AVOID", "AI_SAYS_WAIT", "PROFILE_PAUSED", "AGAINST_MARKET_TREND", "EVENT_IN_HOLDING_WINDOW", "VIX_RISING"];
 const SKIP_REASON = new Set(["VALIDATED", "ALL_CHECKS_PASSED", "MARGIN_NOT_CHECKED", "EXPIRY_UNKNOWN", "RESEARCH_REPLAY_ONLY"]);
 
 /** The first meaningful reason, in plain words (null when there's nothing to explain). */
